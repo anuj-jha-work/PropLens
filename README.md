@@ -1,10 +1,20 @@
-# PropLens - AI Property Search Engine
+# PropLens
 
-PropLens is a compact, single-service property search demo. It parses natural-language rental requests into validated filters, applies those filters in PostgreSQL, ranks the remaining listings with pgvector cosine similarity, and returns concise recommendations tied to source listing IDs.
+**A grounded property search engine for natural-language rental queries.**
+
+PropLens turns a request such as “Find a 2 BHK in Gurgaon under ₹30,000 near a metro station” into structured filters, finds eligible properties in PostgreSQL, and ranks them by semantic similarity. Each recommendation includes an explanation and its source listing ID.
 
 All records in `data/properties.json` are **synthetic**. No real listings are scraped or included.
 
-## Stack and setup
+## Features
+
+- **Natural-language parsing:** extracts location, rent, bedrooms, area, furnishing, property type, and amenities using schema-validated Gemini output or a deterministic fallback.
+- **Structured filtering:** applies parameterized PostgreSQL predicates to enforce the extracted constraints.
+- **Semantic search:** ranks eligible properties using Sentence Transformers embeddings and pgvector cosine similarity.
+- **Grounded recommendations:** selects supported listing facts and renders cited explanations from database values in application code.
+- **Retrieval evaluation:** measures filter accuracy, recall@5, MRR@5, missing relevant listings, and backend latency on labeled queries.
+
+## Tech stack
 
 - Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2, and psycopg 3
 - PostgreSQL 16 with the pgvector extension
@@ -12,7 +22,23 @@ All records in `data/properties.json` are **synthetic**. No real listings are sc
 - Google Gemini through the official `google-genai` SDK (optional)
 - Jinja2, pytest, and Docker Compose
 
-Install Python 3.12 and Docker Compose. From the repository root, set up a virtual environment and install the development tools and application dependencies:
+## Getting started
+
+### Docker Compose
+
+With Docker and Docker Compose installed, run from the repository root:
+
+```bash
+docker compose up --build
+```
+
+Compose starts PostgreSQL with pgvector, seeds the synthetic inventory, and starts the application at [http://localhost:8000](http://localhost:8000). The first run downloads the embedding model. Compose defaults to the deterministic parser; to use Gemini, set `LLM_PROVIDER=gemini` and `GEMINI_API_KEY` in a `.env` file before starting it.
+
+Stop the stack with `docker compose down`. Database and model-cache volumes are preserved; `docker compose down -v` removes them. The included database credentials are for local development only.
+
+### Local Python with Docker database
+
+Install Python 3.12 and Docker Compose. From the repository root:
 
 ```powershell
 python -m venv .venv
@@ -37,16 +63,7 @@ On macOS/Linux, apply the migration with `docker compose exec -T db psql -v ON_E
 
 The first seed downloads the configured sentence-transformer model if it is not cached. The default database URL matches the Compose database. To enable Gemini parsing and grounded fact selection, set `GEMINI_API_KEY` in `.env`. Without a key (or with `LLM_PROVIDER=fallback`) parsing and explanations use deterministic code.
 
-### Run the complete Docker Compose application
-
-```bash
-docker compose config
-docker compose up --build
-```
-
-Compose waits for PostgreSQL, then the app container seeds the synthetic inventory and starts FastAPI on `http://localhost:8000`. The application runs as a non-root user; the model cache and database use named volumes. The Compose database credentials are for local development only. Stop the stack with `docker compose down`.
-
-### Environment variables
+## Configuration
 
 | Variable | Purpose | Default |
 |---|---|---|
@@ -59,9 +76,21 @@ Compose waits for PostgreSQL, then the app container seeds the synthetic invento
 | `EMBEDDING_DIMENSION` | pgvector dimension; currently fixed at 384 | `384` |
 | `LOG_LEVEL` | Application log level | `INFO` |
 
-Open `http://localhost:8000/` for the server-rendered search form. The API is at `POST http://localhost:8000/api/v1/search`; health is `GET http://localhost:8000/healthz`.
+The table shows application defaults. Docker Compose overrides `DATABASE_URL` and defaults `LLM_PROVIDER` to `fallback` when the variables are not set.
 
-Example API request:
+## API
+
+The server-rendered search form is at [http://localhost:8000/](http://localhost:8000/), interactive API documentation is at [http://localhost:8000/docs](http://localhost:8000/docs), and `GET /healthz` checks the database connection.
+
+Send a search request with curl:
+
+```bash
+curl -X POST http://localhost:8000/api/v1/search \
+  -H "Content-Type: application/json" \
+  -d '{"query":"Find a 2 BHK in Gurgaon under 30000 near a metro station with parking","limit":5}'
+```
+
+The request body is:
 
 ```json
 {
@@ -70,7 +99,7 @@ Example API request:
 }
 ```
 
-`POST /api/v1/search` returns the parsed filters, up to five ranked results, an optional no-match message, and measured backend latency. A result has this shape; scores and latency are calculated at request time, not hard-coded:
+`POST /api/v1/search` returns parsed filters, ranked results, an optional no-match message, and measured backend latency. `limit` defaults to 5 and accepts values from 1 to 20. An illustrative response is shown below; scores and latency are calculated at request time:
 
 ```json
 {
@@ -104,8 +133,6 @@ Example API request:
 ```
 
 The angle-bracket values above are placeholders, not measured results. If there are no matching rows, `results` is `[]` and `message` is `"No listings match your filters."`.
-
-To stop PostgreSQL, run `docker compose down`. This preserves the named database volume; `docker compose down -v` removes it.
 
 ## Architecture and request flow
 
@@ -176,11 +203,15 @@ Evaluation uses the five labeled natural-language cases in `app/evaluation/datas
 - Recommendation text uses controlled templates after the model selects relevant facts. This prioritizes factual grounding over stylistic variety; the model does not write the final prose.
 - Authentication, listing ingestion/scraping, and production deployment hardening are outside this demo's scope.
 
-## Interview practice
+## Project structure
 
-1. **Why filter before semantic ranking?**  
-   Hard constraints such as city and budget define eligibility. Applying them in SQL prevents semantically similar but ineligible listings from ranking above valid results; vector similarity then orders only eligible candidates.
-2. **Why omit an approximate vector index?**  
-   An ANN index is most useful for large vector candidate sets, while this demo first narrows a small inventory with selective relational predicates. Exact cosine ordering is easier to reason about and avoids approximate recall; benchmark filtered workloads before adding HNSW or IVFFlat.
-3. **How are recommendations grounded?**  
-   The model receives only retrieved listings and selects from fixed fact keys. The application checks those keys against the actual listing and renders the final explanation itself, including the listing ID, rather than returning free-form model claims.
+```text
+app/
+  routes/             HTTP search and health endpoints
+  services/           Parsing, embeddings, retrieval, and recommendations
+  evaluation/         Labeled queries and evaluation runner
+  templates/          Server-rendered search page
+data/                 Synthetic listings and seed command
+migrations/           PostgreSQL schema and migration script
+tests/                API, service, retrieval, and evaluation tests
+```
