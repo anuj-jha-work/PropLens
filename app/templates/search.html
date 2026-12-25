@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PropLens | Property search</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='/styles.css') }}">
+</head>
+<body>
+  <main class="page">
+    <header class="hero">
+      <p class="eyebrow">AI PROPERTY SEARCH</p>
+      <h1>Find a place that fits.</h1>
+      <p>Describe your budget, location, and must-haves in your own words.</p>
+    </header>
+
+    <form class="search-form" action="/search" method="post">
+      <label for="query">What are you looking for?</label>
+      <div class="search-row">
+        <input id="query" name="query" value="{{ query }}" minlength="3" maxlength="500"
+               placeholder="A 2 BHK in Gurgaon under 30000 near metro with parking" required>
+        <button type="submit">Search homes</button>
+      </div>
+    </form>
+
+    {% if error %}
+      <p class="notice error" role="alert">{{ error }}</p>
+    {% endif %}
+
+    {% if filters %}
+      <section class="filters" aria-label="Parsed search filters">
+        <h2>Search filters</h2>
+        <pre>{{ filters | tojson(indent=2) }}</pre>
+      </section>
+    {% endif %}
+
+    {% if results %}
+      <section class="results">
+        <h2>Matching homes <span>{{ results | length }}</span></h2>
+        {% for result in results %}
+          <article class="listing">
+            <div class="listing-heading">
+              <div>
+                <p class="listing-id">{{ result.listing_id }}</p>
+                <h3>{{ result.title }}</h3>
+              </div>
+              <p class="price">₹{{ "{:,}".format(result.rent) }}<small>/month</small></p>
+            </div>
+            <p class="details">{{ result.bedrooms }} bedrooms · {{ result.city }} · {{ result.amenities | join(", ") }}</p>
+            <p>{{ result.reason }}</p>
+            <p class="score">Semantic similarity {{ "%.2f" | format(result.similarity_score) }}</p>
+          </article>
+        {% endfor %}
+      </section>
+    {% elif filters %}
+      <p class="notice">No properties match all of those filters. Try adjusting your request.</p>
+    {% endif %}
+  </main>
+</body>
+</html>

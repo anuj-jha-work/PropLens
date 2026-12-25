@@ -1,0 +1,72 @@
+[
+  {
+    "query": "Find a 2 BHK in Gurgaon under 30000 near a metro station with parking.",
+    "expected_filters": {
+      "city": "Gurgaon",
+      "locality": null,
+      "bedrooms": 2,
+      "max_rent": 30000,
+      "min_area_sqft": null,
+      "furnishing": null,
+      "amenities": ["parking", "metro"],
+      "property_type": "flat"
+    },
+    "relevant_listing_ids": ["PROP-001", "PROP-002", "PROP-017"]
+  },
+  {
+    "query": "Find a furnished 2 BHK in Gachibowli, Hyderabad under 30000 with parking.",
+    "expected_filters": {
+      "city": "Hyderabad",
+      "locality": "Gachibowli",
+      "bedrooms": 2,
+      "max_rent": 30000,
+      "min_area_sqft": null,
+      "furnishing": "furnished",
+      "amenities": ["parking"],
+      "property_type": "flat"
+    },
+    "relevant_listing_ids": ["PROP-010"]
+  },
+  {
+    "query": "Find a studio in Wakad, Pune with metro access under 20000.",
+    "expected_filters": {
+      "city": "Pune",
+      "locality": "Wakad",
+      "bedrooms": null,
+      "max_rent": 20000,
+      "min_area_sqft": null,
+      "furnishing": null,
+      "amenities": ["metro"],
+      "property_type": "studio"
+    },
+    "relevant_listing_ids": ["PROP-012"]
+  },
+  {
+    "query": "Find a 3 bedroom villa in Bandra, Mumbai with a swimming pool.",
+    "expected_filters": {
+      "city": "Mumbai",
+      "locality": "Bandra",
+      "bedrooms": 3,
+      "max_rent": null,
+      "min_area_sqft": null,
+      "furnishing": null,
+      "amenities": ["swimming_pool"],
+      "property_type": "villa"
+    },
+    "relevant_listing_ids": ["PROP-008"]
+  },
+  {
+    "query": "Find a 2 BHK near metro with parking in Bengaluru under 30000.",
+    "expected_filters": {
+      "city": "Bengaluru",
+      "locality": null,
+      "bedrooms": 2,
+      "max_rent": 30000,
+      "min_area_sqft": null,
+      "furnishing": null,
+      "amenities": ["parking", "metro"],
+      "property_type": "flat"
+    },
+    "relevant_listing_ids": ["PROP-005"]
+  }
+]

@@ -1,0 +1,77 @@
+import logging
+import time
+from functools import lru_cache
+from typing import TypeVar
+
+from google import genai
+from google.genai.errors import APIError
+from google.genai import types
+from httpx import HTTPError
+from pydantic import BaseModel, ValidationError
+
+from app.config import get_settings
+
+logger = logging.getLogger(__name__)
+ModelT = TypeVar("ModelT", bound=BaseModel)
+
+
+class LLMError(RuntimeError):
+    pass
+
+
+class GeminiStructuredClient:
+    def __init__(self, api_key: str, model: str, timeout_seconds: float) -> None:
+        self.model = model
+        self.client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(timeout=int(timeout_seconds * 1000)),
+        )
+
+    def generate(self, schema: type[ModelT], prompt: str) -> ModelT:
+        failure: Exception | None = None
+        for attempt in range(2):
+            try:
+                response = self.client.models.generate_content(
+                    model=self.model,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        response_schema=schema,
+                    ),
+                )
+            except (APIError, HTTPError, TimeoutError, ConnectionError, ValueError) as error:
+                failure = error
+            else:
+                try:
+                    if not response.text:
+                        raise ValueError("The model returned an empty response")
+                    return schema.model_validate_json(response.text)
+                except (ValidationError, ValueError) as error:
+                    failure = error
+
+            if attempt == 0:
+                logger.warning(
+                    "llm_request_retry",
+                    extra={"attempt": 1, "error_type": type(failure).__name__},
+                )
+                time.sleep(0.2)
+        raise LLMError("Structured LLM request failed after one retry") from failure
+
+
+@lru_cache
+def get_llm_client() -> GeminiStructuredClient | None:
+    settings = get_settings()
+    if settings.llm_provider.lower() != "gemini" or not settings.gemini_api_key:
+        return None
+    try:
+        return GeminiStructuredClient(
+            api_key=settings.gemini_api_key.get_secret_value(),
+            model=settings.gemini_model,
+            timeout_seconds=settings.llm_timeout_seconds,
+        )
+    except (APIError, HTTPError, TimeoutError, ConnectionError, ValueError) as error:
+        logger.error(
+            "llm_client_initialization_failed",
+            extra={"error_type": type(error).__name__},
+        )
+        raise LLMError("Could not initialize the configured LLM client") from error

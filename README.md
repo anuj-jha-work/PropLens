@@ -1,0 +1,186 @@
+# PropLens - AI Property Search Engine
+
+PropLens is a compact, single-service property search demo. It parses natural-language rental requests into validated filters, applies those filters in PostgreSQL, ranks the remaining listings with pgvector cosine similarity, and returns concise recommendations tied to source listing IDs.
+
+All records in `data/properties.json` are **synthetic**. No real listings are scraped or included.
+
+## Stack and setup
+
+- Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2, and psycopg 3
+- PostgreSQL 16 with the pgvector extension
+- Sentence Transformers (`all-MiniLM-L6-v2`) for 384-dimensional embeddings
+- Google Gemini through the official `google-genai` SDK (optional)
+- Jinja2, pytest, and Docker Compose
+
+Install Python 3.12 and Docker Compose. From the repository root, set up a virtual environment and install the development tools and application dependencies:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install -r requirements-dev.txt
+Copy-Item .env.example .env
+docker compose up -d db
+python -m data.seed
+uvicorn app.main:app --reload
+```
+
+For macOS/Linux, activate with `source .venv/bin/activate` and copy the environment template with `cp .env.example .env`.
+
+`python -m data.seed` creates the schema and upserts the synthetic inventory. To apply the checked-in SQL migration explicitly before seeding, start the database and run this from PowerShell:
+
+```powershell
+.\migrations\apply.ps1
+python -m data.seed
+```
+
+On macOS/Linux, apply the migration with `docker compose exec -T db psql -v ON_ERROR_STOP=1 -U proplens -d proplens < migrations/001_initial.sql`.
+
+The first seed downloads the configured sentence-transformer model if it is not cached. The default database URL matches the Compose database. To enable Gemini parsing and grounded fact selection, set `GEMINI_API_KEY` in `.env`. Without a key (or with `LLM_PROVIDER=fallback`) parsing and explanations use deterministic code.
+
+### Run the complete Docker Compose application
+
+```bash
+docker compose config
+docker compose up --build
+```
+
+Compose waits for PostgreSQL, then the app container seeds the synthetic inventory and starts FastAPI on `http://localhost:8000`. The application runs as a non-root user; the model cache and database use named volumes. The Compose database credentials are for local development only. Stop the stack with `docker compose down`.
+
+### Environment variables
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `DATABASE_URL` | SQLAlchemy PostgreSQL connection URL; Compose sets its internal `db` URL | `postgresql+psycopg://proplens:proplens@localhost:5432/proplens` |
+| `GEMINI_API_KEY` | Optional key for Gemini filter parsing and fact selection | unset |
+| `LLM_PROVIDER` | `gemini` or `fallback` | `gemini` |
+| `GEMINI_MODEL` | Gemini model name | `gemini-2.0-flash` |
+| `LLM_TIMEOUT_SECONDS` | Per-request Gemini timeout | `8` |
+| `EMBEDDING_MODEL` | Sentence Transformers model | `sentence-transformers/all-MiniLM-L6-v2` |
+| `EMBEDDING_DIMENSION` | pgvector dimension; currently fixed at 384 | `384` |
+| `LOG_LEVEL` | Application log level | `INFO` |
+
+Open `http://localhost:8000/` for the server-rendered search form. The API is at `POST http://localhost:8000/api/v1/search`; health is `GET http://localhost:8000/healthz`.
+
+Example API request:
+
+```json
+{
+  "query": "Find a 2 BHK in Gurgaon under 30000 near a metro station with parking",
+  "limit": 5
+}
+```
+
+`POST /api/v1/search` returns the parsed filters, up to five ranked results, an optional no-match message, and measured backend latency. A result has this shape; scores and latency are calculated at request time, not hard-coded:
+
+```json
+{
+  "query": "Find a 2 BHK in Gurgaon under 30000 near a metro station with parking",
+  "filters": {
+    "city": "Gurgaon",
+    "locality": null,
+    "bedrooms": 2,
+    "max_rent": 30000,
+    "min_area_sqft": null,
+    "furnishing": null,
+    "amenities": ["parking", "metro"],
+    "property_type": "flat"
+  },
+  "results": [
+    {
+      "listing_id": "PROP-001",
+      "title": "Bright 2 BHK near Sector 56 metro",
+      "rent": 28000,
+      "city": "Gurgaon",
+      "bedrooms": 2,
+      "amenities": ["parking", "metro", "lift"],
+      "similarity_score": "<computed cosine similarity>",
+      "reason": "Matches on 2 bedrooms, in Gurgaon, flat, parking, metro, ₹28,000/month within your ₹30,000 budget. Source: PROP-001.",
+      "source": "PROP-001"
+    }
+  ],
+  "message": null,
+  "latency_ms": "<measured backend latency in milliseconds>"
+}
+```
+
+The angle-bracket values above are placeholders, not measured results. If there are no matching rows, `results` is `[]` and `message` is `"No listings match your filters."`.
+
+To stop PostgreSQL, run `docker compose down`. This preserves the named database volume; `docker compose down -v` removes it.
+
+## Architecture and request flow
+
+```text
+Browser form or POST /api/v1/search
+                 |
+          FastAPI + Pydantic
+                 |
+           SearchService
+                 |
+   1. QueryParser -> Gemini JSON or deterministic fallback
+                 |
+   2. EmbeddingService -> Sentence Transformers
+                 |
+   3. RetrievalService -> PostgreSQL filters -> pgvector ranking
+                 |
+   4. RecommendationService -> optional Gemini fact selection
+                              -> application-rendered reason
+                 |
+   SearchResponse: filters, ranked IDs, grounded reasons, latency
+```
+
+`SearchService` is the shared application boundary used by the HTTP API and evaluation runner. The route layer validates/serializes requests and maps expected dependency failures to HTTP responses; it does not construct search SQL or recommendation text.
+
+### Query parsing and provider boundary
+
+`QueryParser` uses the configured Gemini provider when an API key is set. The SDK requests `application/json` with the Pydantic `QueryFilters` schema, and the returned JSON is independently validated with Pydantic. A provider/response failure is retried once; a still-invalid or failed response falls back to the bounded deterministic parser. Without a key, the deterministic parser is used directly. Both routes produce the same validated filter type.
+
+`GeminiStructuredClient` isolates the official Google GenAI SDK, timeout, structured-output configuration, and retry. Gemini is optional; the local parser and template-based reasons allow a no-key development path. The deterministic parser supports a finite vocabulary of cities, localities, amenities, and common rent/area phrasing; it is not a general natural-language parser.
+
+### PostgreSQL filtering and vector ranking
+
+`properties` contains `id` (listing ID), `title`, `city`, `locality`, `property_type`, `bedrooms`, `bathrooms`, `rent`, `area_sqft`, `furnishing`, `amenities`, `description`, `embedding`, and `created_at`. Positive numeric fields have database checks. `embedding` is `vector(384)`, matching `sentence-transformers/all-MiniLM-L6-v2`; the dimension is fixed in configuration and `migrations/001_initial.sql`. Changing embedding models requires a deliberate schema migration and re-embedding stored listings.
+
+Case-insensitive B-tree expression indexes cover city and locality; B-tree indexes cover bedrooms, area, furnishing, rent, and property type. A GIN index supports amenity-array containment. `RetrievalService` builds SQLAlchemy predicates for every populated structured filter. Values remain bound SQL parameters; no query text is interpolated into SQL. The database applies these eligibility predicates before sorting by cosine distance (`<=>`), and the service returns cosine similarity scores.
+
+There is no approximate vector index: the current synthetic inventory is small, and exact ranking after relational filtering is easier to reason about. HNSW/IVFFlat should be considered only after measuring filtered query latency and recall at a larger inventory size. `migrations/001_initial.sql` documents the schema; the idempotent seed command creates the same metadata for a new local database and upserts synthetic rows by listing ID.
+
+### Grounded recommendation and no-match behavior
+
+`RecommendationService` receives only retrieved rows. If Gemini is enabled, it receives those rows' structured fields and selects bounded fact keys; Pydantic validates the response, and the service rejects unknown/repeated listing IDs and discards facts that do not correspond to active structured filters. **The application—not the LLM—renders the final reason** from verified database values and the validated filters. With no extracted structured filters, the reason says only that the listing was retrieved by semantic relevance. This deliberately avoids free-form factual generation: listing title, rent, location, amenities, reason, and citation all come from retrieved data. If the model fails or returns unusable selections, deterministic fact selection/rendering is used. Every result includes a matching `source` and `listing_id`. No eligible rows produce an empty result array and an explicit no-match message; the recommendation LLM is not called.
+
+This is a retrieval-grounded recommender with model-assisted fact selection, rather than a free-form generative answer. The trade-off favors verifiable claims over stylistic variation.
+
+### Errors, health, and observability
+
+`GET /healthz` runs `SELECT 1`, so it reports HTTP 503 when PostgreSQL is unreachable rather than claiming the database-backed app is ready. Invalid request bodies receive HTTP 422; database and embedding failures receive HTTP 503 with a concise message. Structured application logs record failure categories without query text or API keys.
+
+`latency_ms` measures the shared backend search pipeline from parsing through embedding, database retrieval, and recommendation/fact rendering. It does not include framework request parsing, response serialization, or network transit. The evaluation runner calls that same `SearchService` path, so it reports measured filter field accuracy, recall@5, MRR@5, and median backend pipeline latency for the labeled dataset; it prints no preset scores.
+
+## Tests and evaluation
+
+```bash
+python -m pytest -q
+python -m compileall app
+ruff check .
+mypy app
+python -m app.evaluation.run
+```
+
+Evaluation uses the five labeled natural-language cases in `app/evaluation/dataset.json` and the seeded PostgreSQL database. It reports measured field-level filter extraction accuracy, recall@5, MRR@5, unretrieved relevant listing IDs by query, and median backend pipeline latency. It does not print preset scores. Configure the same LLM provider/model for comparisons. The first measured request includes embedding-model loading when the model is not already cached; latency also includes configured LLM calls.
+
+## Limitations and trade-offs
+
+- The deterministic parser recognizes a bounded set of city/locality names and common rental wording; it is a fallback, not a general language understanding system. Pydantic validates shape and bounds but cannot prove semantic intent extraction is correct.
+- Search/evaluation require a reachable PostgreSQL + pgvector database and downloaded embedding model. Gemini is optional.
+- Synthetic inventory is small; exact vector ranking is chosen for clarity and predictable filtered search, not large-scale throughput.
+- Recommendation text uses controlled templates after the model selects relevant facts. This prioritizes factual grounding over stylistic variety; the model does not write the final prose.
+- Authentication, listing ingestion/scraping, and production deployment hardening are outside this demo's scope.
+
+## Interview practice
+
+1. **Why filter before semantic ranking?**  
+   Hard constraints such as city and budget define eligibility. Applying them in SQL prevents semantically similar but ineligible listings from ranking above valid results; vector similarity then orders only eligible candidates.
+2. **Why omit an approximate vector index?**  
+   An ANN index is most useful for large vector candidate sets, while this demo first narrows a small inventory with selective relational predicates. Exact cosine ordering is easier to reason about and avoids approximate recall; benchmark filtered workloads before adding HNSW or IVFFlat.
+3. **How are recommendations grounded?**  
+   The model receives only retrieved listings and selects from fixed fact keys. The application checks those keys against the actual listing and renders the final explanation itself, including the listing ID, rather than returning free-form model claims.
