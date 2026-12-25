@@ -1,3 +1,5 @@
+from typing import cast
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -42,6 +44,6 @@ class RetrievalService:
             Property.embedding.cosine_distance(query_embedding)
         ).limit(limit)
         return [
-            (property_record, max(-1.0, min(1.0, float(score))))
+            (cast(Property, property_record), max(-1.0, min(1.0, cast(float, score))))
             for property_record, score in session.execute(statement).all()
         ]

@@ -4,8 +4,8 @@ from sqlalchemy.exc import OperationalError
 from app.db import get_db
 from app.main import app
 from app.routes.search import get_search_service
-from app.services.embedding_service import EmbeddingError
 from app.schemas import QueryFilters, SearchResponse
+from app.services.embedding_service import EmbeddingError
 
 
 class FakeSearchService:

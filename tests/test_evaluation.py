@@ -2,8 +2,8 @@ import json
 from contextlib import nullcontext
 from unittest.mock import Mock
 
-from app.schemas import QueryFilters
 from app.evaluation import run as evaluation
+from app.schemas import QueryFilters
 from app.services.search_service import SearchService
 
 

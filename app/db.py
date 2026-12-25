@@ -1,7 +1,9 @@
 from collections.abc import Generator
 from importlib import import_module
+from typing import Any, cast
 
 from pgvector.psycopg import register_vector
+from psycopg import Connection
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
@@ -47,5 +49,5 @@ def initialize_database() -> None:
 
     with engine.begin() as connection:
         connection.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
-        register_vector(connection.connection.driver_connection)
+        register_vector(cast(Connection[Any], connection.connection.driver_connection))
         Base.metadata.create_all(bind=connection)

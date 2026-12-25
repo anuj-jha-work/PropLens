@@ -1,6 +1,7 @@
 import logging
 from functools import lru_cache
 from pathlib import Path
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse
@@ -56,8 +57,8 @@ def _search_with_errors(
 @router.post("/api/v1/search", response_model=SearchResponse)
 def search_api(
     request: SearchRequest,
-    session: Session = Depends(get_db),
-    search_service: SearchService = Depends(get_search_service),
+    session: Annotated[Session, Depends(get_db)],
+    search_service: Annotated[SearchService, Depends(get_search_service)],
 ) -> SearchResponse:
     return _search_with_errors(request, session, search_service)
 
@@ -74,9 +75,9 @@ def search_page(request: Request) -> HTMLResponse:
 @router.post("/search", response_class=HTMLResponse)
 def search_form(
     request: Request,
-    query: str = Form(min_length=3, max_length=500),
-    session: Session = Depends(get_db),
-    search_service: SearchService = Depends(get_search_service),
+    query: Annotated[str, Form(min_length=3, max_length=500)],
+    session: Annotated[Session, Depends(get_db)],
+    search_service: Annotated[SearchService, Depends(get_search_service)],
 ) -> HTMLResponse:
     try:
         response = _search_with_errors(

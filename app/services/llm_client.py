@@ -4,8 +4,8 @@ from functools import lru_cache
 from typing import TypeVar
 
 from google import genai
-from google.genai.errors import APIError
 from google.genai import types
+from google.genai.errors import APIError
 from httpx import HTTPError
 from pydantic import BaseModel, ValidationError
 

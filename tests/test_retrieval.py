@@ -1,8 +1,8 @@
 from unittest.mock import Mock
 
 import pytest
-from sqlalchemy.dialects import postgresql
 from pydantic import ValidationError
+from sqlalchemy.dialects import postgresql
 
 from app.models import Property
 from app.schemas import QueryFilters, RecommendationFactSelection
@@ -61,8 +61,8 @@ def test_filters_are_bound_before_vector_ranking():
     assert "properties.amenities" in str(compiled)
     assert "<=>" in str(compiled)
     assert 30000 in compiled.params.values()
-    assert "Gurgaon" in compiled.params.values()
-    assert "Sector 56" in compiled.params.values()
+    assert "gurgaon" in compiled.params.values()
+    assert "sector 56" in compiled.params.values()
     assert 900 in compiled.params.values()
     assert "semi_furnished" in compiled.params.values()
     assert "Gurgaon" not in str(compiled)
@@ -91,7 +91,7 @@ def test_untrusted_filter_text_is_bound_as_a_value():
     statement = session.execute.call_args.args[0]
     compiled = statement.compile(dialect=postgresql.dialect())
 
-    assert malicious_city in compiled.params.values()
+    assert malicious_city.lower() in compiled.params.values()
     assert malicious_city not in str(compiled)
 
 

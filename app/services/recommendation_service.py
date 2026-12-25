@@ -84,7 +84,7 @@ class RecommendationService:
             for selection in response.selections:
                 if selection.listing_id not in allowed or selection.listing_id in result:
                     raise ValueError("Recommendation referenced an unknown or repeated listing")
-                valid = list(
+                valid: list[str] = list(
                     dict.fromkeys(
                         fact
                         for fact in selection.facts

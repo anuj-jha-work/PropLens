@@ -1,8 +1,6 @@
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
-from typing_extensions import Annotated
-
 
 Amenity = Literal[
     "parking",
