@@ -67,3 +67,21 @@ def test_search_service_returns_explicit_no_match_message():
     assert response.results == []
     assert response.message == "No listings match your filters."
     recommender.recommend.assert_called_once_with([], QueryFilters())
+
+
+def test_explicit_filters_override_only_selected_parsed_fields():
+    parser = Mock()
+    parser.parse.return_value = QueryFilters(city="Gurgaon", bedrooms=2, max_rent=30000)
+    embedder = Mock()
+    embedder.embed.return_value = [0.1] * 384
+    retrieval = Mock()
+    retrieval.search.return_value = []
+    recommender = Mock()
+    recommender.recommend.return_value = []
+    request = SearchRequest(query="2 BHK in Gurgaon under 30000", filters=QueryFilters(city="Delhi"))
+
+    response = SearchService(parser, embedder, retrieval, recommender).search(request, Mock())
+
+    assert response.filters.city == "Delhi"
+    assert response.filters.bedrooms == 2
+    assert response.filters.max_rent == 30000

@@ -26,6 +26,8 @@ class SearchService:
         # Share this timed pipeline between HTTP search and the evaluation harness.
         started_at = time.perf_counter()
         filters = self.parser.parse(request.query)
+        if request.filters is not None:
+            filters = filters.model_copy(update=request.filters.model_dump(exclude_unset=True))
         query_embedding = self.embedder.embed(request.query)
         matches = self.retrieval.search(
             session,

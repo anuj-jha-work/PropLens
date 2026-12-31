@@ -38,6 +38,23 @@ input {
   border-radius: 8px;
   font: inherit;
 }
+select { width: 100%; padding: 13px 14px; border: 1px solid #cbd8ce; border-radius: 8px; background: white; font: inherit; }
+.filter-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 20px; }
+.filter-grid input { width: 100%; margin-top: 8px; }
+.filter-grid select { margin-top: 8px; }
+fieldset { border: 0; padding: 0; margin: 16px 0 0; }
+legend { font-weight: 650; margin-bottom: 10px; }
+.amenities { display: flex; flex-wrap: wrap; gap: 10px 18px; }
+.amenities label { display: flex; gap: 6px; align-items: center; font-size: 14px; font-weight: 400; margin: 0; }
+.amenities input { flex: none; }
+.compare-choice { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 13px; }
+.compare-choice input { flex: none; }
+.comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.topnav { display: flex; justify-content: space-between; gap: 16px; padding-bottom: 35px; font-weight: 700; }
+.topnav a { margin-right: 14px; }
+textarea { display: block; width: 100%; min-height: 110px; margin: 8px 0 14px; padding: 12px; border: 1px solid #cbd8ce; border-radius: 8px; font: inherit; }
+.property-photo { display: block; width: 100%; max-height: 420px; object-fit: cover; border-radius: 8px; }
+a { color: #176847; }
 button {
   padding: 12px 18px;
   border: 0;
@@ -66,4 +83,5 @@ pre { overflow-x: auto; margin-bottom: 0; color: #46554b; }
   .page { padding: 36px 0; }
   .search-row, .listing-heading { align-items: stretch; flex-direction: column; }
   button { min-height: 46px; }
+  .filter-grid { grid-template-columns: 1fr; }
 }

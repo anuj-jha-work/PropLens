@@ -116,3 +116,30 @@ def test_search_api_hides_database_error_details():
     assert response.status_code == 503
     assert response.json()["detail"] == "Property search is temporarily unavailable"
     assert "secret connection details" not in response.text
+
+
+def test_form_passes_explicit_filters_and_allows_clearing():
+    captured = []
+
+    class CapturingSearchService(FakeSearchService):
+        def search(self, request, session):
+            captured.append(request)
+            return super().search(request, session)
+
+    app.dependency_overrides[get_db] = lambda: None
+    app.dependency_overrides[get_search_service] = lambda: CapturingSearchService()
+    response = TestClient(app).post(
+        "/search",
+        data={"query": "2 BHK in Gurgaon", "apply_filters": "true", "city": "Delhi", "bedrooms": ""},
+    )
+    assert response.status_code == 200
+    assert captured[0].filters.city == "Delhi"
+    assert "bedrooms" in captured[0].filters.model_fields_set
+    assert captured[0].filters.bedrooms is None
+    assert captured[0].filters.amenities == []
+
+
+def test_compare_requires_two_to_three_distinct_homes():
+    app.dependency_overrides[get_db] = lambda: None
+    response = TestClient(app).get("/compare", params={"listing_id": "PROP-001"})
+    assert response.status_code == 422

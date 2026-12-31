@@ -34,6 +34,7 @@ class SearchRequest(BaseModel):
 
     query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=500)]
     limit: int = Field(default=5, ge=1, le=20)
+    filters: QueryFilters | None = None
 
 
 class SearchResult(BaseModel):

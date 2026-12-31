@@ -3,7 +3,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
@@ -11,7 +11,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.schemas import SearchRequest, SearchResponse
+from app.models import Property
+from app.schemas import QueryFilters, SearchRequest, SearchResponse
 from app.services.embedding_service import EmbeddingError
 from app.services.search_service import SearchService
 
@@ -65,10 +66,12 @@ def search_api(
 
 @router.get("/", response_class=HTMLResponse)
 def search_page(request: Request) -> HTMLResponse:
+    from app.routes.account import login_enabled
+
     return templates.TemplateResponse(
         request=request,
         name="search.html",
-        context={"query": "", "results": [], "filters": None, "error": None},
+        context={"query": "", "results": [], "filters": None, "error": None, "login_enabled": login_enabled(), "signed_in": bool(request.session.get("user_id"))},
     )
 
 
@@ -78,10 +81,32 @@ def search_form(
     query: Annotated[str, Form(min_length=3, max_length=500)],
     session: Annotated[Session, Depends(get_db)],
     search_service: Annotated[SearchService, Depends(get_search_service)],
+    city: Annotated[str, Form(max_length=80)] = "",
+    max_rent: Annotated[int | None, Form(ge=1, le=10_000_000)] = None,
+    bedrooms: Annotated[int | None, Form(ge=1, le=10)] = None,
+    amenities: Annotated[list[str] | None, Form()] = None,
+    apply_filters: Annotated[bool, Form()] = False,
+    locality: Annotated[str, Form(max_length=100)] = "",
+    min_area_sqft: Annotated[int | None, Form(ge=1, le=100_000)] = None,
+    furnishing: Annotated[str, Form()] = "",
+    property_type: Annotated[str, Form()] = "",
 ) -> HTMLResponse:
+    from app.routes.account import csrf_token, login_enabled
+
     try:
+        submitted = {
+            "city": city.strip() or None, "max_rent": max_rent,
+            "bedrooms": bedrooms, "amenities": amenities or [],
+        }
+        submitted.update({key: value for key, value in {
+            "locality": locality.strip() or None, "min_area_sqft": min_area_sqft,
+            "furnishing": furnishing or None, "property_type": property_type or None,
+        }.items() if value is not None})
+        explicit = submitted if apply_filters else {
+            key: value for key, value in submitted.items() if value is not None and value != []
+        }
         response = _search_with_errors(
-            SearchRequest(query=query),
+            SearchRequest(query=query, filters=QueryFilters(**explicit)),
             session,
             search_service,
         )
@@ -93,7 +118,17 @@ def search_form(
                 "results": response.results,
                 "filters": response.filters.model_dump(exclude_none=True),
                 "error": None,
+                "signed_in": bool(request.session.get("user_id")),
+                "csrf": csrf_token(request),
+                "login_enabled": login_enabled(),
             },
+        )
+    except ValidationError:
+        return templates.TemplateResponse(
+            request=request,
+            name="search.html",
+            context={"query": query, "results": [], "filters": None, "error": "Invalid search filters."},
+            status_code=422,
         )
     except HTTPException as error:
         return templates.TemplateResponse(
@@ -102,3 +137,45 @@ def search_form(
             context={"query": query, "results": [], "filters": None, "error": error.detail},
             status_code=error.status_code,
         )
+
+
+@router.get("/properties/{listing_id}", response_class=HTMLResponse)
+def property_detail(request: Request, listing_id: str, session: Annotated[Session, Depends(get_db)]) -> HTMLResponse:
+    from app.models import ListingSubmission
+    from app.routes.account import csrf_token, login_enabled
+    from app.services.embedding_service import get_embedding_service
+    from app.services.retrieval_service import RetrievalService
+
+    property_record = session.get(Property, listing_id)
+    if property_record is None:
+        raise HTTPException(status_code=404, detail="Property not found")
+    recommendations = []
+    try:
+        vector = get_embedding_service().embed(property_record.description)
+        matches = RetrievalService().search(session, QueryFilters(city=property_record.city), vector, 5)
+        recommendations = [item for item, _score in matches if item.id != listing_id][:3]
+    except EmbeddingError:
+        logger.warning("related_listings_unavailable")
+    except SQLAlchemyError:
+        session.rollback()
+        logger.warning("related_listings_unavailable")
+    return templates.TemplateResponse(
+        request=request,
+        name="property.html",
+        context={"property": property_record, "submission": session.get(ListingSubmission, listing_id), "signed_in": bool(request.session.get("user_id")), "login_enabled": login_enabled(), "csrf": csrf_token(request), "recommendations": recommendations},
+    )
+
+
+@router.get("/compare", response_class=HTMLResponse)
+def compare_properties(
+    request: Request,
+    session: Annotated[Session, Depends(get_db)],
+    listing_id: Annotated[list[str], Query(min_length=1, max_length=32)],
+) -> HTMLResponse:
+    unique_ids = list(dict.fromkeys(listing_id))
+    if not 2 <= len(unique_ids) <= 3:
+        raise HTTPException(status_code=422, detail="Select two or three homes to compare")
+    properties = [session.get(Property, item) for item in unique_ids]
+    if any(item is None for item in properties):
+        raise HTTPException(status_code=404, detail="Property not found")
+    return templates.TemplateResponse(request=request, name="compare.html", context={"properties": properties})

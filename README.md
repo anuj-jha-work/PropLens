@@ -13,6 +13,7 @@ All records in `data/properties.json` are **synthetic**. No real listings are sc
 - **Semantic search:** ranks eligible properties using Sentence Transformers embeddings and pgvector cosine similarity.
 - **Grounded recommendations:** selects supported listing facts and renders cited explanations from database values in application code.
 - **Retrieval evaluation:** measures filter accuracy, recall@5, MRR@5, missing relevant listings, and backend latency on labeled queries.
+- **Marketplace:** editable filters, comparison, owner submissions, admin review, reports, inquiries, viewing requests and saved searches. Google sign-in is required for account actions.
 
 ## Tech stack
 
@@ -75,8 +76,23 @@ The first seed downloads the configured sentence-transformer model if it is not 
 | `EMBEDDING_MODEL` | Sentence Transformers model | `sentence-transformers/all-MiniLM-L6-v2` |
 | `EMBEDDING_DIMENSION` | pgvector dimension; currently fixed at 384 | `384` |
 | `LOG_LEVEL` | Application log level | `INFO` |
+| `SESSION_SECRET` | Long random secret for signed sessions; required for sign-in | unset |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google OAuth web-client credentials | unset |
+| `PUBLIC_BASE_URL` | Public origin, used for OAuth callback and alert links | unset |
+| `ADMIN_EMAILS` | Comma-separated, verified Google emails allowed to moderate | unset |
+| `RENTCAST_API_KEY` | Optional US rental listing preview; provider quotas and overages apply | unset |
+| `RESEND_API_KEY`, `ALERT_FROM_EMAIL` | Optional email provider API key and verified sender | unset |
+| `ALERTS_WORKER_TOKEN` | Secret bearer token for the scheduled alert endpoint | unset |
 
 The table shows application defaults. Docker Compose overrides `DATABASE_URL` and defaults `LLM_PROVIDER` to `fallback` when the variables are not set.
+
+### Optional accounts and email alerts
+
+Create a Google OAuth web client and register the exact callback `PUBLIC_BASE_URL/auth/google/callback`. Set the client ID, client secret, `SESSION_SECRET`, public origin, and the administrator's verified Google email in the environment. Without those values sign-in remains disabled and public search continues to work. Set a different random session secret per deployment; changing it signs users out. Owner-submitted listings are pending until an administrator approves them. Editing an approved owner listing hides it until it is approved again. Images are supplied as public HTTPS URLs; this app does not provide image upload storage.
+
+Users can opt in to alerts when saving a search. Configure a Resend API key, a verified sender address, and a long random `ALERTS_WORKER_TOKEN`. A separate scheduler must periodically call `POST /internal/alerts/run` with `Authorization: Bearer <token>`; the free web service does not itself guarantee scheduled execution. Keep the token out of the repository and logs. The worker matches saved structured filters against newer listings and records successful sends. Check provider quotas and billing before enabling it. Removing a saved search stops its future alerts.
+
+The optional RentCast preview makes an administrator-initiated API request and shows US listings in USD, separately from the India inventory. RentCast's free developer quota can incur overage charges; no provider key is bundled. External listings are not imported into the search database. OpenStreetMap links search the locality and do not imply an exact property location or verified nearby facilities.
 
 ## API
 
@@ -201,7 +217,7 @@ Evaluation uses the five labeled natural-language cases in `app/evaluation/datas
 - Search/evaluation require a reachable PostgreSQL + pgvector database and downloaded embedding model. Gemini is optional.
 - Synthetic inventory is small; exact vector ranking is chosen for clarity and predictable filtered search, not large-scale throughput.
 - Recommendation text uses controlled templates after the model selects relevant facts. This prioritizes factual grounding over stylistic variety; the model does not write the final prose.
-- Authentication, listing ingestion/scraping, and production deployment hardening are outside this demo's scope.
+- Account features require configured Google OAuth and an administrator allowlist. The RentCast preview is US-only and does not import listings. Additional production hardening, including rate limits and operational monitoring, is still required.
 
 ## Project structure
 

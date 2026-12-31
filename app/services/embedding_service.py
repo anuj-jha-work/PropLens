@@ -1,7 +1,7 @@
 import logging
 import os
 from functools import lru_cache
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from app.config import get_settings
 
@@ -18,7 +18,7 @@ class EmbeddingError(RuntimeError):
 class EmbeddingService:
     def __init__(self) -> None:
         self._model: SentenceTransformer | None = None
-        self._onnx = None
+        self._onnx: tuple[Any, Any] | None = None
 
     def _embed_onnx(self, texts: list[str]) -> list[list[float]]:
         import numpy as np
