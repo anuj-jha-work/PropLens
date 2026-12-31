@@ -8,7 +8,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN sed '/^sentence-transformers/d' requirements.txt > /tmp/container-requirements.txt \
+    && pip install --no-cache-dir -r /tmp/container-requirements.txt onnxruntime tokenizers huggingface-hub
+ENV EMBEDDING_BACKEND=onnx
 RUN addgroup --system proplens \
     && adduser --system --ingroup proplens --home /home/proplens proplens \
     && mkdir -p /home/proplens
