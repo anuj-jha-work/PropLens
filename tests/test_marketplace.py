@@ -49,3 +49,17 @@ def test_listing_validates_ranges_and_image_scheme():
         ListingInput(**{**values, "image_url": "http://example.com/image.jpg"})
     with pytest.raises(ValidationError):
         ListingInput(**{**values, "rent": -1})
+    with pytest.raises(ValidationError):
+        ListingInput(**{**values, "status": "approved"})
+    with pytest.raises(ValidationError):
+        ListingInput(**{**values, "title": "Home\x00with control byte"})
+
+
+def test_messages_reject_whitespace_and_control_bytes():
+    from app.routes.marketplace import cleaned_message
+
+    for value in ("     ", "Hello\x00there"):
+        with pytest.raises(HTTPException) as error:
+            cleaned_message(value)
+        assert error.value.status_code == 422
+    assert cleaned_message("  Hello, is this available?  ") == "Hello, is this available?"

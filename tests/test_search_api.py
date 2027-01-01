@@ -87,6 +87,7 @@ def test_search_api_rejects_invalid_input():
     )
 
     assert response.status_code == 422
+    assert setup_client().post("/api/v1/search", json={"query": "Home\u0000near metro"}).status_code == 422
 
 
 def test_search_api_returns_useful_embedding_failure():

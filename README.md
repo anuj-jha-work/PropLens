@@ -1,5 +1,7 @@
 # PropLens
 
+[![CI](https://github.com/anuj-jha-work/PropLens/actions/workflows/ci.yml/badge.svg)](https://github.com/anuj-jha-work/PropLens/actions/workflows/ci.yml)
+
 **A grounded property search engine for natural-language rental queries.**
 
 PropLens turns a request such as “Find a 2 BHK in Gurgaon under ₹30,000 near a metro station” into structured filters, finds eligible properties in PostgreSQL, and ranks them by semantic similarity. Each recommendation includes an explanation and its source listing ID.
@@ -7,6 +9,14 @@ PropLens turns a request such as “Find a 2 BHK in Gurgaon under ₹30,000 near
 All records in `data/properties.json` are **synthetic**. No real listings are scraped or included.
 
 **Live demo:** [proplens-xo1w.onrender.com](https://proplens-xo1w.onrender.com/) · **Interview walkthrough:** [docs/INTERVIEW_GUIDE.md](docs/INTERVIEW_GUIDE.md). The free deployment is a portfolio demo, not an always-on production service. Render's free web service may sleep and its free PostgreSQL database expires after 30 days.
+
+### Try the product
+
+1. Open the [live search](https://proplens-xo1w.onrender.com/) and use the suggested “2 BHK near metro” request.
+2. Change the budget, city, BHK or amenities. Share the resulting `/explore` URL.
+3. Open a property and compare two or three results. All seeded homes are marked as fictional samples.
+
+The public demo works without third-party credentials. Google sign-in, owner/admin workflows, email alerts and the optional US property-data preview require the integrations described below. The live deployment does **not** claim these integrations are active.
 
 ## Features
 
@@ -25,6 +35,21 @@ All records in `data/properties.json` are **synthetic**. No real listings are sc
 - Sentence Transformers (`all-MiniLM-L6-v2`) for 384-dimensional embeddings
 - Google Gemini through the official `google-genai` SDK (optional)
 - Jinja2, pytest, and Docker Compose
+
+## Repository map
+
+| Path | Responsibility |
+|---|---|
+| `app/routes/` | HTTP pages, API, authentication and marketplace actions |
+| `app/services/` | Parsing, embedding, retrieval and grounded recommendations |
+| `app/templates/`, `app/static/` | Responsive server-rendered product UI |
+| `data/` | Clearly synthetic sample inventory and idempotent seed command |
+| `tests/` | Unit, route, permission and validation tests |
+| `scripts/smoke.py` | Read-only live deployment checks |
+| `.github/workflows/ci.yml` | Tests, static checks and production image build on push |
+| `docs/` | Interview walkthrough and quality review |
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the local development workflow and [docs/QUALITY.md](docs/QUALITY.md) for the validation and security checklist.
 
 ## Getting started
 
@@ -211,6 +236,14 @@ ruff check .
 mypy app
 python -m app.evaluation.run
 ```
+
+Run read-only smoke checks against a deployed instance:
+
+```bash
+python scripts/smoke.py --base-url https://proplens-xo1w.onrender.com
+```
+
+GitHub Actions runs tests, Ruff, mypy and JavaScript syntax checks on pushes and pull requests. Main-branch pushes also build the Docker image. The unit suite uses mocks and SQLite for isolated workflows; it does not substitute for a PostgreSQL integration test or real Google/Resend credentials.
 
 Evaluation uses the five labeled natural-language cases in `app/evaluation/dataset.json` and the seeded PostgreSQL database. It reports measured field-level filter extraction accuracy, recall@5, MRR@5, unretrieved relevant listing IDs by query, and median backend pipeline latency. It does not print preset scores. Configure the same LLM provider/model for comparisons. The first measured request includes embedding-model loading when the model is not already cached; latency also includes configured LLM calls.
 

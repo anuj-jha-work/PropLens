@@ -54,11 +54,26 @@ def test_owner_submission_is_pending_and_non_admin_cannot_approve():
     assert client.post(f"/admin/listings/{listing_id}/approve", data={"csrf": "wrong"}).status_code == 403
 
 
+def test_overposted_listing_fields_are_ignored_and_display_is_escaped():
+    client, sessions = workflow_client()
+    client.get("/test-login/owner")
+    data = {"csrf": "valid-token", "title": "Sunny <script>alert(1)</script> home", "city": "Gurgaon", "locality": "Sector 56", "property_type": "flat", "bedrooms": "2", "bathrooms": "1", "rent": "28000", "area_sqft": "900", "furnishing": "furnished", "description": "A comfortable apartment near the metro.", "status": "approved"}
+    assert client.post("/listings/new", data=data).status_code == 303
+    with sessions() as db:
+        submission = db.scalar(select(ListingSubmission))
+        assert submission.status == "pending"
+        assert "status" not in submission.details
+    dashboard = client.get("/dashboard")
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in dashboard.text
+    assert "<script>alert(1)</script>" not in dashboard.text
+
+
 def test_inquiry_is_private_to_listing_owner():
     client, sessions = workflow_client()
     with sessions.begin() as db:
         db.add(ListingSubmission(id="home", owner_id="owner", status="approved", details={"title": "A home"}))
     client.get("/test-login/renter")
+    assert client.post("/properties/home/inquiry", data={"csrf": "valid-token", "message": "       "}).status_code == 422
     assert client.post("/properties/home/inquiry", data={"csrf": "valid-token", "message": "Is this home available?", "requested_time": ""}).status_code == 303
     with sessions() as db:
         inquiry = db.scalar(select(Inquiry))

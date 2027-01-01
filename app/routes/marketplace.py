@@ -27,14 +27,20 @@ from app.models import (
 )
 from app.routes.account import csrf_token, current_user, is_admin, verify_csrf
 from app.routes.search import templates
-from app.schemas import Amenity, Furnishing, PropertyType, QueryFilters
+from app.schemas import (
+    Amenity,
+    Furnishing,
+    PropertyType,
+    QueryFilters,
+    validate_plain_text,
+)
 from app.services.embedding_service import get_embedding_service
 
 router = APIRouter()
 
 
 class ListingInput(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True)
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     title: str = Field(min_length=5, max_length=160)
     city: str = Field(min_length=2, max_length=80)
     locality: str = Field(min_length=2, max_length=100)
@@ -48,6 +54,11 @@ class ListingInput(BaseModel):
     description: str = Field(min_length=20, max_length=1200)
     image_url: HttpUrl | None = None
 
+    @field_validator("title", "city", "locality", "description")
+    @classmethod
+    def listing_text_is_safe(cls, value: str, info) -> str:
+        return validate_plain_text(value, multiline=info.field_name == "description")
+
     @field_validator("image_url")
     @classmethod
     def image_must_use_https(cls, value: HttpUrl | None) -> HttpUrl | None:
@@ -58,6 +69,26 @@ class ListingInput(BaseModel):
 
 def uid() -> str:
     return uuid4().hex
+
+
+def listing_form_payload(form) -> dict[str, Any]:
+    """Only persist fields that belong to the public listing input schema."""
+    payload: dict[str, Any] = {
+        key: form.get(key) for key in ListingInput.model_fields if key not in {"amenities", "image_url"}
+    }
+    payload["amenities"] = form.getlist("amenities")
+    payload["image_url"] = form.get("image_url") or None
+    return payload
+
+
+def cleaned_message(value: str) -> str:
+    cleaned = value.strip()
+    if len(cleaned) < 5:
+        raise HTTPException(status_code=422, detail="Please enter at least five characters")
+    try:
+        return validate_plain_text(cleaned, multiline=True)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail="The message contains invalid characters") from error
 
 
 def dashboard_context(request: Request, session: Session, user: User) -> dict:
@@ -125,9 +156,7 @@ async def submit_listing(request: Request, session: Annotated[Session, Depends(g
     user = current_user(request, session)
     form = await request.form()
     verify_csrf(request, str(form.get("csrf", "")))
-    payload: dict[str, Any] = dict(form)
-    payload["amenities"] = form.getlist("amenities")
-    payload["image_url"] = payload.get("image_url") or None
+    payload = listing_form_payload(form)
     try:
         details = ListingInput.model_validate(payload)
     except ValidationError as error:
@@ -155,9 +184,7 @@ async def update_listing(request: Request, listing_id: str, session: Annotated[S
     listing = session.scalar(select(ListingSubmission).where(ListingSubmission.id == listing_id).with_for_update())
     if not listing or listing.owner_id != user.id:
         raise HTTPException(status_code=404, detail="Listing not found")
-    payload: dict[str, Any] = dict(form)
-    payload["amenities"] = form.getlist("amenities")
-    payload["image_url"] = payload.get("image_url") or None
+    payload = listing_form_payload(form)
     try:
         details = ListingInput.model_validate(payload)
     except ValidationError as error:
@@ -206,7 +233,7 @@ def create_inquiry(request: Request, listing_id: str, csrf: Annotated[str, Form(
         raise HTTPException(status_code=422, detail="Invalid requested viewing time") from error
     if when is not None and (when.tzinfo is None or when <= datetime.now(UTC)):
         raise HTTPException(status_code=422, detail="Please provide a future viewing time with a timezone")
-    session.add(Inquiry(id=uid(), listing_id=listing_id, sender_id=user.id, message=message.strip(), requested_time=when))
+    session.add(Inquiry(id=uid(), listing_id=listing_id, sender_id=user.id, message=cleaned_message(message), requested_time=when))
     session.commit()
     return RedirectResponse("/dashboard", status_code=303)
 
@@ -233,7 +260,7 @@ def report_listing(request: Request, listing_id: str, csrf: Annotated[str, Form(
     listing = session.get(ListingSubmission, listing_id)
     if not listing or listing.status != "approved" or not session.get(Property, listing_id):
         raise HTTPException(status_code=404, detail="Reportable owner listing not found")
-    session.add(ListingReport(id=uid(), listing_id=listing_id, reporter_id=user.id, reason=reason.strip()))
+    session.add(ListingReport(id=uid(), listing_id=listing_id, reporter_id=user.id, reason=cleaned_message(reason)))
     session.commit()
     return RedirectResponse("/dashboard", status_code=303)
 
