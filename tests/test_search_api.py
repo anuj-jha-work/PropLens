@@ -58,6 +58,13 @@ def test_health_endpoint_is_available():
     assert response.json() == {"status": "ok"}
 
 
+def test_privacy_page_explains_google_account_data():
+    response = TestClient(app).get("/privacy")
+    assert response.status_code == 200
+    assert "Google supplies a stable account identifier" in response.text
+    assert "does not store your Google password" in response.text
+
+
 def test_health_endpoint_reports_database_failure():
     app.dependency_overrides[get_db] = lambda: FailedHealthSession()
 
@@ -168,6 +175,43 @@ def test_explore_page_renders_listing_and_compare_controls():
     assert "A sample home" in response.text
     assert "Sample listing" in response.text
     assert 'action="/compare"' in response.text
+
+
+def test_homepage_shows_curated_homes_when_inventory_is_available():
+    home = SimpleNamespace(id="PROP-001", title="A bright sample home", city="Gurgaon", locality="Sector 56", bedrooms=2, rent=28000)
+
+    class Session:
+        def scalars(self, _statement):
+            return SimpleNamespace(all=lambda: [home])
+
+    app.dependency_overrides[get_db] = lambda: Session()
+    response = TestClient(app).get("/")
+    assert response.status_code == 200
+    assert "A bright sample home" in response.text
+    assert "Sample home" in response.text
+    assert "₹28,000" in response.text
+
+
+def test_search_cards_show_approved_owner_photo():
+    owner_id = "owner-listing-123"
+
+    class WithOwnerResult(FakeSearchService):
+        def search(self, request, session):
+            response = super().search(request, session)
+            response.results = [SearchResult(listing_id=owner_id, title="An owner home", rent=30000, city="Gurgaon", bedrooms=2, amenities=["metro"], similarity_score=0.8, reason=f"Matches the request. Source: {owner_id}.", source=owner_id)]
+            return response
+
+    class Session:
+        def scalars(self, _statement):
+            submission = SimpleNamespace(id=owner_id, details={"image_url": "https://example.com/home.jpg"})
+            return SimpleNamespace(all=lambda: [submission])
+
+    app.dependency_overrides[get_db] = lambda: Session()
+    app.dependency_overrides[get_search_service] = lambda: WithOwnerResult()
+    response = TestClient(app).get("/explore", params={"query": "2 BHK in Gurgaon"})
+    assert response.status_code == 200
+    assert 'src="https://example.com/home.jpg"' in response.text
+    assert "Owner listing" in response.text
 
 
 def test_compare_requires_two_to_three_distinct_homes():

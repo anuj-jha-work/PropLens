@@ -1,45 +1,72 @@
 {% extends "base.html" %}
-{% block title %}{% if filters %}Search results | PropLens{% else %}PropLens | Find your next place{% endif %}{% endblock %}
+{% block title %}{% if filters %}Search results | PropLens{% else %}PropLens | A clearer way home{% endif %}{% endblock %}
 {% block content %}
-<section class="hero-surface">
+{% if not filters %}
+<section class="hero-surface" aria-labelledby="hero-title">
   <div class="hero-copy">
-    <p class="eyebrow"><span class="eyebrow-line"></span> A smarter way to rent</p>
-    <h1>Find a place that <em>feels like yours.</em></h1>
-    <p class="hero-description">Tell us what matters. PropLens combines your must-haves with semantic search to surface homes worth a closer look.</p>
-    <div class="hero-proof"><span class="proof-dot"></span> No guesswork: every match links back to a listing</div>
+    <p class="eyebrow"><span class="eyebrow-line"></span> Home, on your terms</p>
+    <h1 id="hero-title">Find a place that <em>feels like yours.</em></h1>
+    <p class="hero-description">A rental search that listens to the details. Tell PropLens your budget, neighborhood and non-negotiables, then see why each home makes the cut.</p>
+    <div class="hero-actions">
+      <a class="button button-primary" href="#search-heading">Find your next home <span aria-hidden="true">↗</span></a>
+      <a class="hero-secondary-link" href="#how-it-works">See how it works <span aria-hidden="true">↓</span></a>
+    </div>
+    <p class="hero-proof"><span class="proof-dot" aria-hidden="true"></span> Built for renters exploring India's cities</p>
   </div>
-  <div class="hero-graphic" aria-hidden="true"><div class="graphic-grid"></div><div class="graphic-circle circle-one"></div><div class="graphic-circle circle-two"></div><div class="graphic-card graphic-card-one"><span>01 / Discover</span><strong>Search your way.</strong></div><div class="graphic-card graphic-card-two"><span>02 / Compare</span><strong>See what fits.</strong></div><div class="graphic-house">⌂</div></div>
+  <div class="hero-visual" aria-hidden="true">
+    <div class="visual-grid"></div>
+    <div class="visual-route"></div>
+    <div class="visual-pin visual-pin-one"></div>
+    <div class="visual-pin visual-pin-two"></div>
+    <div class="visual-property">
+      <div class="visual-property-art"><span class="visual-sun"></span><span class="visual-building"><i></i><i></i><i></i><i></i></span></div>
+      <div class="visual-property-copy"><span>FEATURED DISCOVERY</span><strong>A little more room to live.</strong><small>2 BHK · near metro · Gurgaon</small></div>
+    </div>
+    <div class="visual-insight"><span class="insight-icon">✳</span><div><strong>See why it fits</strong><small>Every match explains its source.</small></div></div>
+    <span class="visual-coordinate">28.4595° N &nbsp; / &nbsp; 77.0266° E</span>
+  </div>
 </section>
+{% else %}
+<header class="results-intro">
+  <div><p class="eyebrow">Your search / Results</p><h1>Homes that fit your brief.</h1><p>Keep the details that matter. Change a filter to see a different shortlist.</p></div>
+  <a class="text-link" href="/">Start fresh ↗</a>
+</header>
+{% endif %}
 
-<section class="search-panel" aria-labelledby="search-heading">
-  <div class="panel-heading"><div><p class="eyebrow">Start exploring</p><h2 id="search-heading">Your next home, in your words.</h2></div><span class="panel-kicker">01 / SEARCH</span></div>
+<section class="search-panel {% if filters %}search-panel-compact{% endif %}" aria-labelledby="search-heading">
+  <div class="panel-heading"><div><p class="eyebrow">{% if filters %}Refine your search{% else %}Start exploring{% endif %}</p><h2 id="search-heading">{% if filters %}What would you change?{% else %}Your next home, in your words.{% endif %}</h2></div><span class="panel-kicker">SEARCH WITH INTENT</span></div>
   <form action="/explore" method="get" id="search-form">
     {% if filters %}<input type="hidden" name="apply_filters" value="true">{% endif %}
     <label class="field-label" for="query">Describe your ideal place</label>
-    <div class="search-row"><input id="query" name="query" value="{{ query }}" minlength="3" maxlength="500" placeholder="2 BHK in Gurgaon under ₹30,000 near metro" required><button class="button button-primary" type="submit">Find homes <span aria-hidden="true">↗</span></button></div>
-    {% if not filters %}<div class="example-row"><span>Try:</span><a href="/explore?query=2+BHK+in+Gurgaon+under+30000+near+metro">2 BHK near metro</a><a href="/explore?query=Furnished+1+BHK+in+Bengaluru">Furnished in Bengaluru</a></div>{% endif %}
-    <div class="filter-divider"><span>Refine your search</span><span aria-hidden="true">✳</span></div>
+    <div class="search-row"><input id="query" name="query" value="{{ query }}" minlength="3" maxlength="500" placeholder="2 BHK in Gurgaon under ₹30,000 near metro" autocomplete="off" required><button class="button button-primary" type="submit">Show matching homes <span aria-hidden="true">↗</span></button></div>
+    {% if not filters %}<div class="example-row"><span>Start with a real question:</span><a href="/explore?query=2+BHK+in+Gurgaon+under+30000+near+metro">2 BHK near metro ↗</a><a href="/explore?query=Furnished+1+BHK+in+Bengaluru">Furnished in Bengaluru ↗</a></div>{% endif %}
+    <div class="filter-divider"><span>Make it yours</span><span>City · Budget · Space · Essentials</span></div>
     <div class="filter-grid">
       <label>City<input name="city" placeholder="Any city" maxlength="80" value="{{ filters.city if filters and filters.city else '' }}"></label>
       <label>Max monthly rent <span class="field-hint">₹</span><input name="max_rent" type="number" min="1" max="10000000" placeholder="Any budget" value="{{ filters.max_rent if filters and filters.max_rent else '' }}"></label>
       <label>Bedrooms<select name="bedrooms"><option value="">Any BHK</option>{% for n in range(1, 6) %}<option value="{{ n }}" {% if filters and filters.bedrooms == n %}selected{% endif %}>{{ n }} BHK</option>{% endfor %}</select></label>
     </div>
-    <details class="more-filters" {% if filters and (filters.locality or filters.min_area_sqft or filters.furnishing or filters.property_type) %}open{% endif %}><summary>More filters <span aria-hidden="true">⌄</span></summary><div class="filter-grid">
+    <details class="more-filters" {% if filters and (filters.locality or filters.min_area_sqft or filters.furnishing or filters.property_type) %}open{% endif %}><summary>More ways to narrow it down <span aria-hidden="true">⌄</span></summary><div class="filter-grid">
       <label>Locality<input name="locality" maxlength="100" placeholder="Any locality" value="{{ filters.locality if filters and filters.locality else '' }}"></label>
       <label>Minimum area<input name="min_area_sqft" type="number" min="1" max="100000" placeholder="Square feet" value="{{ filters.min_area_sqft if filters and filters.min_area_sqft else '' }}"></label>
       <label>Furnishing<select name="furnishing"><option value="">Any</option>{% for value, name in [('unfurnished','Unfurnished'),('semi_furnished','Semi furnished'),('furnished','Furnished')] %}<option value="{{ value }}" {% if filters and filters.furnishing == value %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
       <label>Home type<select name="property_type"><option value="">Any</option>{% for value in ['flat','house','villa','studio'] %}<option value="{{ value }}" {% if filters and filters.property_type == value %}selected{% endif %}>{{ value | title }}</option>{% endfor %}</select></label>
     </div></details>
-    <fieldset class="amenity-group"><legend>Must-haves</legend><div class="amenities">{% for item in ['metro', 'parking', 'gym', 'lift', 'balcony', 'security', 'power_backup', 'swimming_pool'] %}<label class="amenity-chip"><input type="checkbox" name="amenities" value="{{ item }}" {% if filters and item in filters.amenities %}checked{% endif %}><span>{{ item.replace('_', ' ') | title }}</span></label>{% endfor %}</div></fieldset>
+    <fieldset class="amenity-group"><legend>My must-haves</legend><div class="amenities">{% for item in ['metro', 'parking', 'gym', 'lift', 'balcony', 'security', 'power_backup', 'swimming_pool'] %}<label class="amenity-chip"><input type="checkbox" name="amenities" value="{{ item }}" {% if filters and item in filters.amenities %}checked{% endif %}><span>{{ item.replace('_', ' ') | title }}</span></label>{% endfor %}</div></fieldset>
   </form>
 </section>
 
 {% if error %}<div class="notice error" role="alert">{{ error }}</div>{% endif %}
 {% if filters %}
-<section class="results-section" aria-labelledby="results-heading"><div class="section-heading"><div><p class="eyebrow">Your shortlist starts here</p><h2 id="results-heading">{% if results %}Top matches for you{% else %}No matches yet{% endif %}</h2><p>Search results use fictional sample inventory until an owner adds an approved home.</p></div><span class="result-count">{{ results | length }} shown</span></div>
-  {% if signed_in %}<form class="save-search" action="/saved-searches" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="query" value="{{ query }}">{% for key, value in filters.items() %}{% if key == 'amenities' %}{% for item in value %}<input type="hidden" name="amenities" value="{{ item }}">{% endfor %}{% elif value is not none %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}{% endfor %}<label><input type="checkbox" name="alerts_enabled" value="true"> Email me when new matching homes are approved</label><button class="button button-secondary">Save search</button></form>{% endif %}
-  {% if results %}<form action="/compare" method="get" id="compare-form"><div class="results-toolbar"><span>Select 2 or 3 homes to compare</span><button class="button button-secondary" type="submit">Compare <span id="compare-count">0</span> homes <span aria-hidden="true">↗</span></button></div><div class="listing-grid">{% for result in results %}<article class="listing-card"><div class="listing-art art-{{ loop.index % 4 }}"><span class="listing-art-mark">⌂</span><span class="art-label">{% if result.listing_id.startswith('PROP-') %}Sample listing{% else %}Owner listing{% endif %}</span></div><div class="listing-body"><div class="listing-meta"><span>{{ result.city }}</span><span>{{ result.listing_id }}</span></div><h3><a href="/properties/{{ result.listing_id | urlencode }}">{{ result.title }}</a></h3><div class="listing-facts"><span>{{ result.bedrooms }} BHK</span><span>{{ result.amenities[:2] | join(' · ') | replace('_',' ') | title }}</span></div><p class="listing-reason">{{ result.reason }}</p><div class="listing-foot"><p class="price">₹{{ "{:,}".format(result.rent) }}<small> / month</small></p><a class="text-link" href="/properties/{{ result.listing_id | urlencode }}">View home <span aria-hidden="true">↗</span></a></div><label class="compare-choice"><input type="checkbox" name="listing_id" value="{{ result.listing_id }}"> Add to comparison</label></div></article>{% endfor %}</div></form>{% else %}<div class="empty-state"><span aria-hidden="true">⌕</span><h3>Let's try a wider search.</h3><p>Remove a must-have, raise your budget, or explore another city.</p><a class="button button-secondary" href="/">Start a new search</a></div>{% endif %}
+<section class="results-section" aria-labelledby="results-heading">
+  <div class="section-heading"><div><p class="eyebrow">Your shortlist</p><h2 id="results-heading">{% if results %}Top matches for you{% else %}No matches yet{% endif %}</h2><p>Ranked from the details you shared. Sample homes are fictional and clearly marked.</p></div><span class="result-count">{{ results | length }} {% if results | length == 1 %}home{% else %}homes{% endif %} shown</span></div>
+  {% if signed_in %}<form class="save-search" action="/saved-searches" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="query" value="{{ query }}">{% for key, value in filters.items() %}{% if key == 'amenities' %}{% for item in value %}<input type="hidden" name="amenities" value="{{ item }}">{% endfor %}{% elif value is not none %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}{% endfor %}<div><strong>Keep this search close.</strong><span>Revisit this exact set of filters from your dashboard.</span>{% if alerts_available %}<label><input type="checkbox" name="alerts_enabled" value="true"> Email me when new matching homes are approved</label>{% endif %}</div><button class="button button-secondary">Save search ↗</button></form>{% endif %}
+  {% if results %}<form action="/compare" method="get" id="compare-form"><div class="results-toolbar"><span>Pick two or three homes for a side-by-side look.</span><button class="button button-secondary" type="submit">Compare <span id="compare-count">0</span> homes ↗</button></div><div class="listing-grid">{% for result in results %}<article class="listing-card"><div class="listing-art art-{{ loop.index % 4 }}">{% if image_urls and image_urls.get(result.listing_id) %}<img src="{{ image_urls[result.listing_id] }}" alt="Photo supplied by the listing owner" loading="lazy" referrerpolicy="no-referrer">{% else %}<span class="listing-art-scene" aria-hidden="true"><i></i><i></i><i></i></span>{% endif %}<span class="art-label">{% if result.listing_id.startswith('PROP-') %}Sample listing{% else %}Owner listing{% endif %}</span></div><div class="listing-body"><div class="listing-meta"><span>{{ result.city }}</span><span>REF {{ result.listing_id }}</span></div><h3><a href="/properties/{{ result.listing_id | urlencode }}">{{ result.title }}</a></h3><div class="listing-facts"><span>{{ result.bedrooms }} BHK</span>{% if result.amenities %}<span>{{ result.amenities[:2] | join(' · ') | replace('_',' ') | title }}</span>{% endif %}</div><p class="listing-reason">{{ result.reason }}</p><div class="listing-foot"><p class="price">₹{{ "{:,}".format(result.rent) }}<small> / month</small></p><a class="text-link" href="/properties/{{ result.listing_id | urlencode }}">View home ↗</a></div><label class="compare-choice"><input type="checkbox" name="listing_id" value="{{ result.listing_id }}"> Add to comparison</label></div></article>{% endfor %}</div></form>{% else %}<div class="empty-state"><span aria-hidden="true">⌕</span><h3>Let's widen the search.</h3><p>Try one fewer must-have, a higher budget or another part of the city.</p><a class="button button-secondary" href="#search-heading">Adjust my search ↑</a></div>{% endif %}
 </section>
-{% else %}<section class="how-it-works"><div class="section-heading"><div><p class="eyebrow">Made for the way you move</p><h2>Less scrolling. More clarity.</h2></div></div><div class="feature-grid"><article><span>01</span><h3>Say what matters</h3><p>Search in plain language, then sharpen your results with budget, BHK, location and amenity filters.</p></article><article><span>02</span><h3>Know why it fits</h3><p>Every recommendation explains the matched listing facts and points back to its source.</p></article><article><span>03</span><h3>Decide confidently</h3><p>Open details, compare up to three homes and explore the locality before you inquire.</p></article></div></section>{% endif %}
+{% else %}
+{% if featured|default([]) %}<section class="featured-section" aria-labelledby="featured-heading"><div class="section-heading"><div><p class="eyebrow">A place to begin</p><h2 id="featured-heading">Homes worth exploring.</h2><p>Curated examples across three cities, so you can get a feel for PropLens before making your own search.</p></div><span class="result-count">FICTIONAL DEMO HOMES</span></div><div class="featured-grid">{% for home in featured %}<a class="featured-card" href="/properties/{{ home.id | urlencode }}"><div class="featured-art art-{{ loop.index % 4 }}"><span class="featured-scene" aria-hidden="true"><i></i><i></i><i></i></span><span class="art-label">Sample home</span></div><div class="featured-body"><div class="listing-meta"><span>{{ home.locality }}, {{ home.city }}</span><span>{{ home.bedrooms }} BHK</span></div><h3>{{ home.title }}</h3><div class="featured-foot"><strong>₹{{ "{:,}".format(home.rent) }} <small>/ month</small></strong><span aria-hidden="true">↗</span></div></div></a>{% endfor %}</div><p class="inventory-note">These homes are fictional examples. Owner-submitted homes appear after review.</p></section>{% endif %}
+<section class="city-section"><div><p class="eyebrow">Your city, your rhythm</p><h2>Start where life happens.</h2><p>Commute, comfort or a little more space? Begin with a city and make the rest your own.</p></div><div class="city-links"><a href="/explore?query=2+BHK+in+Gurgaon">Gurgaon <span>↗</span></a><a href="/explore?query=2+BHK+in+Bengaluru">Bengaluru <span>↗</span></a><a href="/explore?query=2+BHK+in+Hyderabad">Hyderabad <span>↗</span></a><a href="/explore?query=2+BHK+in+Mumbai">Mumbai <span>↗</span></a></div></section>
+<section class="how-it-works" id="how-it-works"><div class="section-heading"><div><p class="eyebrow">The PropLens way</p><h2>Good decisions need good context.</h2></div></div><div class="feature-grid"><article><span>01 / DISCOVER</span><h3>Tell us what matters.</h3><p>Search naturally, then refine by rent, BHK, locality, furnishing and the amenities you care about.</p></article><article><span>02 / UNDERSTAND</span><h3>Know why it fits.</h3><p>Every result explains its match using listing facts and points to the exact source home.</p></article><article><span>03 / DECIDE</span><h3>Make your shortlist.</h3><p>Compare homes, explore the locality and send an inquiry when an approved owner home feels right.</p></article></div></section>
+{% endif %}
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', path='/app.js') }}" defer></script>{% endblock %}

@@ -2,7 +2,7 @@
 
 ## A 30-second introduction
 
-PropLens is a rental discovery app that accepts a natural-language request, converts it into validated filters, applies those filters in PostgreSQL, then ranks eligible homes using pgvector cosine similarity. Results include a reason assembled from retrieved listing facts and a source listing ID. The public site uses fictional sample inventory. Owner submissions, moderation, inquiries, saved searches and alerts are built behind configurable Google sign-in and email credentials.
+PropLens is a rental discovery app that accepts a natural-language request, converts it into validated filters, applies those filters in PostgreSQL, then ranks eligible homes using pgvector cosine similarity. Results include a reason assembled from retrieved listing facts and a source listing ID. The public site uses fictional sample inventory. Google sign-in, owner submissions, moderation, inquiries and saved searches are implemented; the hosted OAuth app is in Testing mode and has been manually checked with the owner's account. Email alerts are gated until a provider and scheduler are verified.
 
 **Do not describe it as a live property marketplace.** The sample inventory is synthetic, the optional RentCast preview is US-only and is not imported, and production integrations need credentials and operational setup.
 
@@ -66,7 +66,7 @@ User 1 ─── * ListingSubmission 1 ─── 0..1 Property
 
 **Q: How are owner edits kept from bypassing review?** The edit route deletes the published `Property` row and sets the submission back to `pending` in one database transaction. An admin approval embeds the edited description and republishes it.
 
-**Q: What have you tested?** Unit and API tests cover parsing, search behavior, error mapping, auth checks, CSRF, marketplace flow, provider separation and evaluation logic. Static checks run with Ruff and mypy. The hosted public search/detail/compare paths should be checked after deployment. OAuth, email delivery and external API access require real provider credentials and are not claimed as live-tested.
+**Q: What have you tested?** Unit and API tests cover parsing, search behavior, error mapping, auth checks, CSRF, marketplace flow, provider separation and evaluation logic. Static checks run with Ruff and mypy. Hosted Google login and the admin dashboard were manually verified with a test account. Public search/detail/compare paths should be checked after each deployment. Email delivery and external API access are not claimed as live-tested.
 
 ## Reproduce and demonstrate
 
@@ -74,10 +74,10 @@ User 1 ─── * ListingSubmission 1 ─── 0..1 Property
 2. Search “2 BHK in Gurgaon under 30000 near metro”, then adjust budget and BHK. Share the resulting `/explore?...` URL.
 3. Open a result and explain the source ID, score, locality links and fictional inventory label. Compare two homes.
 4. Show `POST /api/v1/search` in `/docs`, then trace it through `app/routes/search.py`, `app/services/search_service.py`, `query_parser.py`, `retrieval_service.py` and `recommendation_service.py`.
-5. For owner/admin flows, configure Google OAuth and admin email in a local environment. Never use a production account for demo data without consent.
+5. For owner/admin flows, use an authorized test account in the hosted OAuth app or configure your own Google OAuth client locally. Never use a production account for demo data without consent.
 
 ## Resume wording you can defend
 
 > Built PropLens, a FastAPI/PostgreSQL rental discovery application combining schema-validated natural-language filters with pgvector ranking and listing-grounded explanations; added owner moderation, inquiry workflows and a responsive comparison UI.
 
-Mention tests or measured evaluation numbers only after you run them and record the output. Do not call synthetic listings real property inventory or describe optional integrations as active on the free deployment.
+Mention tests or measured evaluation numbers only after you run them and record the output. Do not call synthetic listings real property inventory or describe optional email and property-data integrations as active on the free deployment.

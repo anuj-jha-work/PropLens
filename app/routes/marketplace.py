@@ -93,13 +93,13 @@ def cleaned_message(value: str) -> str:
 
 def dashboard_context(request: Request, session: Session, user: User) -> dict:
     submissions = session.scalars(select(ListingSubmission).where(ListingSubmission.owner_id == user.id).order_by(ListingSubmission.created_at.desc())).all()
-    inquiries = session.execute(select(Inquiry, User).join(User, User.id == Inquiry.sender_id).join(ListingSubmission, ListingSubmission.id == Inquiry.listing_id).where(ListingSubmission.owner_id == user.id).order_by(Inquiry.created_at.desc())).all()
-    sent = session.scalars(select(Inquiry).where(Inquiry.sender_id == user.id).order_by(Inquiry.created_at.desc())).all()
+    inquiries = session.execute(select(Inquiry, User, ListingSubmission).join(User, User.id == Inquiry.sender_id).join(ListingSubmission, ListingSubmission.id == Inquiry.listing_id).where(ListingSubmission.owner_id == user.id).order_by(Inquiry.created_at.desc())).all()
+    sent = session.execute(select(Inquiry, ListingSubmission).join(ListingSubmission, ListingSubmission.id == Inquiry.listing_id).where(Inquiry.sender_id == user.id).order_by(Inquiry.created_at.desc())).all()
     pending = session.scalars(select(ListingSubmission).where(ListingSubmission.status == "pending").order_by(ListingSubmission.created_at.desc())).all() if is_admin(user) else []
     reports = session.scalars(select(ListingReport).where(ListingReport.resolved.is_(False)).order_by(ListingReport.created_at.desc())).all() if is_admin(user) else []
     saved_searches = session.scalars(select(SavedSearch).where(SavedSearch.user_id == user.id).order_by(SavedSearch.created_at.desc())).all()
     stats = {"properties": session.scalar(select(func.count()).select_from(Property)), "pending": len(pending), "reports": len(reports)} if is_admin(user) else {}
-    return {"user": user, "admin": is_admin(user), "csrf": csrf_token(request), "submissions": submissions, "inquiries": inquiries, "sent": sent, "pending": pending, "reports": reports, "stats": stats, "saved_searches": saved_searches, "rentcast_enabled": bool(get_settings().rentcast_api_key)}
+    return {"user": user, "first_name": user.name.split()[0] if user.name.strip() else "there", "admin": is_admin(user), "csrf": csrf_token(request), "submissions": submissions, "inquiries": inquiries, "sent": sent, "pending": pending, "reports": reports, "stats": stats, "saved_searches": saved_searches, "alerts_available": get_settings().email_alerts_ready, "rentcast_enabled": bool(get_settings().rentcast_api_key)}
 
 
 @router.post("/saved-searches")
@@ -122,7 +122,10 @@ async def save_search(request: Request, session: Annotated[Session, Depends(get_
         filters = QueryFilters.model_validate(values)
     except ValidationError as error:
         raise HTTPException(status_code=422, detail="Invalid saved-search filters") from error
-    session.add(SavedSearch(id=uid(), user_id=user.id, query=query, filters=filters.model_dump(mode="json"), alerts_enabled=form.get("alerts_enabled") == "true"))
+    wants_alerts = form.get("alerts_enabled") == "true"
+    if wants_alerts and not get_settings().email_alerts_ready:
+        raise HTTPException(status_code=422, detail="Email alerts are not available yet")
+    session.add(SavedSearch(id=uid(), user_id=user.id, query=query, filters=filters.model_dump(mode="json"), alerts_enabled=wants_alerts))
     session.commit()
     return RedirectResponse("/dashboard", status_code=303)
 

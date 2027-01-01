@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import get_settings
-from app.routes import account, alerts, health, marketplace, providers, search
+from app.routes import account, alerts, health, marketplace, pages, providers, search
 
 
 class StructuredLogFormatter(logging.Formatter):
@@ -62,6 +62,7 @@ APP_DIRECTORY = Path(__file__).resolve().parent
 app.mount("/static", StaticFiles(directory=str(APP_DIRECTORY / "static")), name="static")
 app.include_router(health.router)
 app.include_router(search.router)
+app.include_router(pages.router)
 app.include_router(account.router)
 app.include_router(marketplace.router)
 app.include_router(alerts.router)

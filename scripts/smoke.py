@@ -28,8 +28,12 @@ def main() -> None:
     print("PASS database health")
 
     status, body = request(base_url, "/")
-    assert status == 200 and b"Find a place that" in body, "Homepage failed"
-    print("PASS homepage")
+    assert status == 200 and b"Find a place that" in body and b"PROP-001" in body, "Homepage or featured homes failed"
+    print("PASS homepage and featured homes")
+
+    status, body = request(base_url, "/privacy")
+    assert status == 200 and b"Google supplies a stable account identifier" in body, "Data notice failed"
+    print("PASS data notice")
 
     query = urlencode({"query": "2 BHK in Gurgaon under 30000 near metro"})
     status, body = request(base_url, f"/explore?{query}")

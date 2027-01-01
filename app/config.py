@@ -24,7 +24,19 @@ class Settings(BaseSettings):
     resend_api_key: SecretStr | None = None
     alert_from_email: str = ""
     alerts_worker_token: SecretStr | None = None
+    alerts_public_enabled: bool = False
     rentcast_api_key: SecretStr | None = None
+
+    @property
+    def email_alerts_ready(self) -> bool:
+        """Only offer alerts after delivery and scheduling have been configured."""
+        return bool(
+            self.alerts_public_enabled
+            and self.resend_api_key
+            and self.alert_from_email
+            and self.alerts_worker_token
+            and self.public_base_url.startswith("https://")
+        )
 
     @field_validator("gemini_api_key", mode="before")
     @classmethod

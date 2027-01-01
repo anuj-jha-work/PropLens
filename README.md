@@ -2,11 +2,11 @@
 
 [![CI](https://github.com/anuj-jha-work/PropLens/actions/workflows/ci.yml/badge.svg)](https://github.com/anuj-jha-work/PropLens/actions/workflows/ci.yml)
 
-**A grounded property search engine for natural-language rental queries.**
+**A clearer way to discover a rental home.**
 
 PropLens turns a request such as “Find a 2 BHK in Gurgaon under ₹30,000 near a metro station” into structured filters, finds eligible properties in PostgreSQL, and ranks them by semantic similarity. Each recommendation includes an explanation and its source listing ID.
 
-All records in `data/properties.json` are **synthetic**. No real listings are scraped or included.
+All records in `data/properties.json` are **synthetic**. No real listings are scraped or included. Owner-submitted homes enter search only after admin review.
 
 **Live demo:** [proplens-xo1w.onrender.com](https://proplens-xo1w.onrender.com/) · **Interview walkthrough:** [docs/INTERVIEW_GUIDE.md](docs/INTERVIEW_GUIDE.md). The free deployment is a portfolio demo, not an always-on production service. Render's free web service may sleep and its free PostgreSQL database expires after 30 days.
 
@@ -16,7 +16,7 @@ All records in `data/properties.json` are **synthetic**. No real listings are sc
 2. Change the budget, city, BHK or amenities. Share the resulting `/explore` URL.
 3. Open a property and compare two or three results. All seeded homes are marked as fictional samples.
 
-The public demo works without third-party credentials. Google sign-in, owner/admin workflows, email alerts and the optional US property-data preview require the integrations described below. The live deployment does **not** claim these integrations are active.
+The live demo has Google sign-in configured and its owner/admin flow has been checked end to end with the project owner's account. The Google app is still in Testing mode. It requests only `openid email profile`; [Google's current guidance](https://developers.google.com/identity/protocols/oauth2/production-readiness/overview) says basic identity scopes can be authorized by other Google users without being on the test-user list, but that path has not been independently tested here. Email delivery, Gemini and the optional US property-data preview remain unconfigured on the free deployment.
 
 ## Features
 
@@ -26,7 +26,8 @@ The public demo works without third-party credentials. Google sign-in, owner/adm
 - **Grounded recommendations:** selects supported listing facts and renders cited explanations from database values in application code.
 - **Retrieval evaluation:** measures filter accuracy, recall@5, MRR@5, missing relevant listings, and backend latency on labeled queries.
 - **Marketplace:** editable filters, comparison, owner submissions, admin review, reports, inquiries, viewing requests and saved searches. Google sign-in is required for account actions.
-- **Shareable discovery:** responsive home, search, detail, compare, owner and dashboard pages; `GET /explore` keeps search parameters in the URL. Fictional listings are labeled in the UI.
+- **Shareable discovery:** curated sample homes on the landing page, compact search results, owner photo previews, detail and comparison pages, a personalized dashboard and a clear data notice; `GET /explore` keeps search parameters in the URL. Fictional listings are labeled in the UI.
+- **Honest feature gating:** email-alert controls appear only after delivery, a scheduled worker and an explicit availability flag have been configured.
 
 ## Tech stack
 
@@ -111,6 +112,7 @@ The first seed downloads the configured sentence-transformer model if it is not 
 | `RENTCAST_API_KEY` | Optional US rental listing preview; provider quotas and overages apply | unset |
 | `RESEND_API_KEY`, `ALERT_FROM_EMAIL` | Optional email provider API key and verified sender | unset |
 | `ALERTS_WORKER_TOKEN` | Secret bearer token for the scheduled alert endpoint | unset |
+| `ALERTS_PUBLIC_ENABLED` | Offer email-alert opt-in only after delivery and a scheduler are verified | `false` |
 
 The table shows application defaults. Docker Compose overrides `DATABASE_URL` and defaults `LLM_PROVIDER` to `fallback` when the variables are not set.
 
@@ -118,7 +120,7 @@ The table shows application defaults. Docker Compose overrides `DATABASE_URL` an
 
 Create a Google OAuth web client and register the exact callback `PUBLIC_BASE_URL/auth/google/callback`. Set the client ID, client secret, `SESSION_SECRET`, public origin, and the administrator's verified Google email in the environment. Without those values sign-in remains disabled and public search continues to work. Set a different random session secret per deployment; changing it signs users out. Owner-submitted listings are pending until an administrator approves them. Editing an approved owner listing hides it until it is approved again. Images are supplied as public HTTPS URLs; this app does not provide image upload storage.
 
-Users can opt in to alerts when saving a search. Configure a Resend API key, a verified sender address, and a long random `ALERTS_WORKER_TOKEN`. A separate scheduler must periodically call `POST /internal/alerts/run` with `Authorization: Bearer <token>`; the free web service does not itself guarantee scheduled execution. Keep the token out of the repository and logs. The worker matches saved structured filters against newer listings and records successful sends. Check provider quotas and billing before enabling it. Removing a saved search stops its future alerts.
+Users can opt in to alerts when saving a search **only after** the delivery path is ready. Configure a Resend API key, a verified sender address, and a long random `ALERTS_WORKER_TOKEN`. A separate scheduler must periodically call `POST /internal/alerts/run` with `Authorization: Bearer <token>`; the free web service does not itself guarantee scheduled execution. After verifying a real send and scheduled invocation, set `ALERTS_PUBLIC_ENABLED=true`. Keep the token out of the repository and logs. The worker matches saved structured filters against newer listings and records successful sends. Check provider quotas and billing before enabling it. Removing a saved search stops its future alerts.
 
 The optional RentCast preview makes an administrator-initiated API request and shows US listings in USD, separately from the India inventory. RentCast's free developer quota can incur overage charges; no provider key is bundled. External listings are not imported into the search database. OpenStreetMap links search the locality and do not imply an exact property location or verified nearby facilities.
 
@@ -253,7 +255,7 @@ Evaluation uses the five labeled natural-language cases in `app/evaluation/datas
 - Search/evaluation require a reachable PostgreSQL + pgvector database and downloaded embedding model. Gemini is optional.
 - Synthetic inventory is small; exact vector ranking is chosen for clarity and predictable filtered search, not large-scale throughput.
 - Recommendation text uses controlled templates after the model selects relevant facts. This prioritizes factual grounding over stylistic variety; the model does not write the final prose.
-- Account features require configured Google OAuth and an administrator allowlist. The RentCast preview is US-only and does not import listings. Email alerts need provider credentials and an external scheduler. These integrations are not live merely because their code exists.
+- The hosted Google OAuth app is in Testing mode and has been tested with the owner's account. Google allows basic identity scopes for other users in this mode, but they may see a testing notice and that path has not been separately verified. The RentCast preview is US-only and does not import listings. Email alerts need provider credentials and an external scheduler, and are hidden until explicitly enabled.
 - The free Render PostgreSQL database expires after 30 days; the web service can sleep after inactivity. For durable deployment, move the database to a persistent PostgreSQL provider and arrange backups. The current startup creates missing tables and seeds synthetic records, but does not provide versioned schema migrations for changing existing tables.
 - Further hardening for real users includes shared rate limiting, abuse controls, monitoring, privacy/legal review, verified locations and listing claims, image storage, and tested OAuth/email integrations. See the interview guide for a candid architecture discussion.
 

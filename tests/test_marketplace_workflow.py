@@ -114,6 +114,36 @@ def test_saved_search_alerts_require_explicit_opt_in():
     assert client.post(f"/saved-searches/{search_id}/delete", data={"csrf": "valid-token"}).status_code == 404
 
 
+def test_alerts_cannot_be_enabled_before_delivery_is_ready(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.routes import marketplace
+
+    monkeypatch.setattr(marketplace, "get_settings", lambda: SimpleNamespace(email_alerts_ready=False))
+    client, sessions = workflow_client()
+    client.get("/test-login/renter")
+    response = client.post("/saved-searches", data={"csrf": "valid-token", "query": "Two bedroom in Gurgaon", "alerts_enabled": "true"})
+    assert response.status_code == 422
+    with sessions() as db:
+        assert db.scalar(select(SavedSearch)) is None
+
+
+def test_inquiry_dashboard_shows_home_and_owner_without_broken_links():
+    client, sessions = workflow_client()
+    with sessions.begin() as db:
+        db.add(ListingSubmission(id="home", owner_id="owner", status="approved", details={"title": "A sunny home", "city": "Gurgaon", "locality": "Sector 56", "rent": 28000}))
+        db.add(Inquiry(id="inquiry", listing_id="home", sender_id="renter", message="Is a viewing possible?", status="pending"))
+    client.get("/test-login/owner")
+    owner_page = client.get("/dashboard")
+    assert owner_page.status_code == 200
+    assert "Renter asked about A sunny home" in owner_page.text
+    client.get("/test-login/renter")
+    renter_page = client.get("/dashboard")
+    assert renter_page.status_code == 200
+    assert "Your inquiries" in renter_page.text
+    assert "A sunny home" in renter_page.text
+
+
 def test_external_provider_preview_keeps_us_prices_separate(monkeypatch):
     from types import SimpleNamespace
 

@@ -7,11 +7,13 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
+from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.db import get_db
-from app.models import Property
+from app.models import ListingSubmission, Property
 from app.schemas import QueryFilters, SearchRequest, SearchResponse
 from app.services.embedding_service import EmbeddingError
 from app.services.search_service import SearchService
@@ -25,6 +27,26 @@ templates = Jinja2Templates(directory=str(APP_DIRECTORY / "templates"))
 @lru_cache
 def get_search_service() -> SearchService:
     return SearchService()
+
+
+FEATURED_SAMPLE_IDS = ("PROP-001", "PROP-006", "PROP-010")
+
+
+def _owner_image_urls(session: Session | None, listing_ids: list[str]) -> dict[str, str]:
+    """Resolve approved owner photos in one query, without exposing draft images."""
+    owner_ids = [item for item in listing_ids if not item.startswith("PROP-")]
+    if not owner_ids or session is None:
+        return {}
+    submissions = session.scalars(
+        select(ListingSubmission).where(
+            ListingSubmission.id.in_(owner_ids), ListingSubmission.status == "approved"
+        )
+    ).all()
+    return {
+        item.id: str(item.details["image_url"])
+        for item in submissions
+        if item.details.get("image_url")
+    }
 
 
 def _search_with_errors(
@@ -65,13 +87,23 @@ def search_api(
 
 
 @router.get("/", response_class=HTMLResponse)
-def search_page(request: Request) -> HTMLResponse:
+def search_page(request: Request, session: Annotated[Session, Depends(get_db)]) -> HTMLResponse:
     from app.routes.account import login_enabled
 
+    featured: list[Property] = []
+    try:
+        if session is not None:
+            rows = session.scalars(
+                select(Property).where(Property.id.in_(FEATURED_SAMPLE_IDS))
+            ).all()
+            by_id = {item.id: item for item in rows}
+            featured = [by_id[item] for item in FEATURED_SAMPLE_IDS if item in by_id]
+    except SQLAlchemyError:
+        logger.warning("featured_listings_unavailable")
     return templates.TemplateResponse(
         request=request,
         name="search.html",
-        context={"query": "", "results": [], "filters": None, "error": None, "login_enabled": login_enabled(), "signed_in": bool(request.session.get("user_id"))},
+        context={"query": "", "results": [], "filters": None, "error": None, "featured": featured, "login_enabled": login_enabled(), "signed_in": bool(request.session.get("user_id")), "alerts_available": get_settings().email_alerts_ready},
     )
 
 
@@ -143,20 +175,22 @@ def search_form(
                 "signed_in": bool(request.session.get("user_id")),
                 "csrf": csrf_token(request),
                 "login_enabled": login_enabled(),
+                "alerts_available": get_settings().email_alerts_ready,
+                "image_urls": _owner_image_urls(session, [item.listing_id for item in response.results]),
             },
         )
     except ValidationError:
         return templates.TemplateResponse(
             request=request,
             name="search.html",
-            context={"query": query, "results": [], "filters": None, "error": "Invalid search filters."},
+            context={"query": query, "results": [], "filters": None, "error": "Invalid search filters.", "alerts_available": get_settings().email_alerts_ready},
             status_code=422,
         )
     except HTTPException as error:
         return templates.TemplateResponse(
             request=request,
             name="search.html",
-            context={"query": query, "results": [], "filters": None, "error": error.detail},
+            context={"query": query, "results": [], "filters": None, "error": error.detail, "alerts_available": get_settings().email_alerts_ready},
             status_code=error.status_code,
         )
 
@@ -200,4 +234,4 @@ def compare_properties(
     properties = [session.get(Property, item) for item in unique_ids]
     if any(item is None for item in properties):
         raise HTTPException(status_code=404, detail="Property not found")
-    return templates.TemplateResponse(request=request, name="compare.html", context={"properties": properties})
+    return templates.TemplateResponse(request=request, name="compare.html", context={"properties": properties, "image_urls": _owner_image_urls(session, unique_ids)})
