@@ -41,6 +41,8 @@ def workflow_client():
 def test_owner_submission_is_pending_and_non_admin_cannot_approve():
     client, sessions = workflow_client()
     client.get("/test-login/owner")
+    assert client.get("/dashboard").status_code == 200
+    assert client.get("/listings/new").status_code == 200
     data = {"csrf": "valid-token", "title": "A lovely flat", "city": "Gurgaon", "locality": "Sector 56", "property_type": "flat", "bedrooms": "2", "bathrooms": "1", "rent": "28000", "area_sqft": "900", "furnishing": "furnished", "description": "A lovely apartment close to the metro."}
     assert client.post("/listings/new", data=data).status_code == 303
     with sessions() as db:
@@ -65,6 +67,7 @@ def test_inquiry_is_private_to_listing_owner():
     assert client.post(f"/inquiries/{inquiry_id}/accept", data={"csrf": "valid-token"}).status_code == 404
     client.get("/test-login/owner")
     assert client.post(f"/inquiries/{inquiry_id}/accept", data={"csrf": "valid-token"}).status_code == 303
+    assert client.post(f"/inquiries/{inquiry_id}/decline", data={"csrf": "valid-token"}).status_code == 409
     with sessions() as db:
         assert db.get(Inquiry, inquiry_id).status == "accepted"
 

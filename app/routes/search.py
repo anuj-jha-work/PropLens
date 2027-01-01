@@ -75,6 +75,28 @@ def search_page(request: Request) -> HTMLResponse:
     )
 
 
+@router.get("/explore", response_class=HTMLResponse)
+def explore_page(
+    request: Request,
+    query: Annotated[str, Query(min_length=3, max_length=500)],
+    session: Annotated[Session, Depends(get_db)],
+    search_service: Annotated[SearchService, Depends(get_search_service)],
+    city: Annotated[str, Query(max_length=80)] = "",
+    max_rent: Annotated[int | None, Query(ge=1, le=10_000_000)] = None,
+    bedrooms: Annotated[int | None, Query(ge=1, le=10)] = None,
+    amenities: Annotated[list[str] | None, Query()] = None,
+    apply_filters: bool = False,
+    locality: Annotated[str, Query(max_length=100)] = "",
+    min_area_sqft: Annotated[int | None, Query(ge=1, le=100_000)] = None,
+    furnishing: str = "",
+    property_type: str = "",
+) -> HTMLResponse:
+    return search_form(
+        request, query, session, search_service, city, max_rent, bedrooms,
+        amenities, apply_filters, locality, min_area_sqft, furnishing, property_type,
+    )
+
+
 @router.post("/search", response_class=HTMLResponse)
 def search_form(
     request: Request,

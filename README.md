@@ -6,6 +6,8 @@ PropLens turns a request such as “Find a 2 BHK in Gurgaon under ₹30,000 near
 
 All records in `data/properties.json` are **synthetic**. No real listings are scraped or included.
 
+**Live demo:** [proplens-xo1w.onrender.com](https://proplens-xo1w.onrender.com/) · **Interview walkthrough:** [docs/INTERVIEW_GUIDE.md](docs/INTERVIEW_GUIDE.md). The free deployment is a portfolio demo, not an always-on production service. Render's free web service may sleep and its free PostgreSQL database expires after 30 days.
+
 ## Features
 
 - **Natural-language parsing:** extracts location, rent, bedrooms, area, furnishing, property type, and amenities using schema-validated Gemini output or a deterministic fallback.
@@ -14,6 +16,7 @@ All records in `data/properties.json` are **synthetic**. No real listings are sc
 - **Grounded recommendations:** selects supported listing facts and renders cited explanations from database values in application code.
 - **Retrieval evaluation:** measures filter accuracy, recall@5, MRR@5, missing relevant listings, and backend latency on labeled queries.
 - **Marketplace:** editable filters, comparison, owner submissions, admin review, reports, inquiries, viewing requests and saved searches. Google sign-in is required for account actions.
+- **Shareable discovery:** responsive home, search, detail, compare, owner and dashboard pages; `GET /explore` keeps search parameters in the URL. Fictional listings are labeled in the UI.
 
 ## Tech stack
 
@@ -96,7 +99,7 @@ The optional RentCast preview makes an administrator-initiated API request and s
 
 ## API
 
-The server-rendered search form is at [http://localhost:8000/](http://localhost:8000/), interactive API documentation is at [http://localhost:8000/docs](http://localhost:8000/docs), and `GET /healthz` checks the database connection.
+The server-rendered search form is at [http://localhost:8000/](http://localhost:8000/), shareable results at `GET /explore?query=...`, interactive API documentation at [http://localhost:8000/docs](http://localhost:8000/docs), and `GET /healthz` checks the database connection.
 
 Send a search request with curl:
 
@@ -217,7 +220,9 @@ Evaluation uses the five labeled natural-language cases in `app/evaluation/datas
 - Search/evaluation require a reachable PostgreSQL + pgvector database and downloaded embedding model. Gemini is optional.
 - Synthetic inventory is small; exact vector ranking is chosen for clarity and predictable filtered search, not large-scale throughput.
 - Recommendation text uses controlled templates after the model selects relevant facts. This prioritizes factual grounding over stylistic variety; the model does not write the final prose.
-- Account features require configured Google OAuth and an administrator allowlist. The RentCast preview is US-only and does not import listings. Additional production hardening, including rate limits and operational monitoring, is still required.
+- Account features require configured Google OAuth and an administrator allowlist. The RentCast preview is US-only and does not import listings. Email alerts need provider credentials and an external scheduler. These integrations are not live merely because their code exists.
+- The free Render PostgreSQL database expires after 30 days; the web service can sleep after inactivity. For durable deployment, move the database to a persistent PostgreSQL provider and arrange backups. The current startup creates missing tables and seeds synthetic records, but does not provide versioned schema migrations for changing existing tables.
+- Further hardening for real users includes shared rate limiting, abuse controls, monitoring, privacy/legal review, verified locations and listing claims, image storage, and tested OAuth/email integrations. See the interview guide for a candid architecture discussion.
 
 ## Project structure
 

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f5ef">
+  <meta name="description" content="Find a rental that fits your life with clear filters, grounded matches, and side-by-side comparisons.">
+  <title>{% block title %}PropLens | Find your next place{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='/styles.css') }}">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="site-shell">
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="PropLens home"><span class="brand-mark" aria-hidden="true">⌂</span><span>prop<span class="brand-accent">lens</span><small>Find your kind of place</small></span></a>
+      <nav class="site-nav" aria-label="Primary navigation">
+        <a href="/">Explore homes</a>
+        {% if user is defined or signed_in|default(false) %}
+          <a href="/dashboard">Dashboard</a><a href="/listings/new">List a home</a>
+        {% elif login_enabled|default(false) %}
+          <a class="nav-cta" href="/login">Continue with Google <span aria-hidden="true">↗</span></a>
+        {% else %}
+          <span class="nav-note">Explore the demo</span>
+        {% endif %}
+      </nav>
+    </header>
+    <main id="main">{% block content %}{% endblock %}</main>
+    <footer class="site-footer"><span>© PropLens · A transparent rental discovery demo</span><span>Sample homes are fictional. Check every detail with an owner before making decisions.</span></footer>
+  </div>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

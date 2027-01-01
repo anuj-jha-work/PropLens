@@ -1,10 +1,13 @@
+from types import SimpleNamespace
+
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
 
 from app.db import get_db
 from app.main import app
+from app.models import Property
 from app.routes.search import get_search_service
-from app.schemas import QueryFilters, SearchResponse
+from app.schemas import QueryFilters, SearchResponse, SearchResult
 from app.services.embedding_service import EmbeddingError
 
 
@@ -139,7 +142,61 @@ def test_form_passes_explicit_filters_and_allows_clearing():
     assert captured[0].filters.amenities == []
 
 
+def test_explore_page_renders_shareable_results_and_validates_filters():
+    client = setup_client()
+    response = client.get("/explore", params={"query": "2 BHK in Gurgaon", "city": "Delhi"})
+    assert response.status_code == 200
+    assert "No matches yet" in response.text
+    assert 'action="/explore" method="get"' in response.text
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.headers["X-Frame-Options"] == "DENY"
+    assert client.get("/explore", params={"query": "2 BHK in Gurgaon", "bedrooms": 99}).status_code == 422
+
+
+def test_explore_page_renders_listing_and_compare_controls():
+    class WithResult(FakeSearchService):
+        def search(self, request, session):
+            response = super().search(request, session)
+            response.results = [SearchResult(listing_id="PROP-001", title="A sample home", rent=28000, city="Gurgaon", bedrooms=2, amenities=["metro", "parking"], similarity_score=0.8, reason="Matches the request. Source: PROP-001.", source="PROP-001")]
+            return response
+
+    app.dependency_overrides[get_db] = lambda: None
+    app.dependency_overrides[get_search_service] = lambda: WithResult()
+    response = TestClient(app).get("/explore", params={"query": "2 BHK in Gurgaon"})
+    assert response.status_code == 200
+    assert "A sample home" in response.text
+    assert "Sample listing" in response.text
+    assert 'action="/compare"' in response.text
+
+
 def test_compare_requires_two_to_three_distinct_homes():
     app.dependency_overrides[get_db] = lambda: None
     response = TestClient(app).get("/compare", params={"listing_id": "PROP-001"})
     assert response.status_code == 422
+
+
+def test_sample_detail_and_comparison_render_without_owner_contact(monkeypatch):
+    from app.services import embedding_service
+
+    home = SimpleNamespace(id="PROP-001", title="A sample home", city="Gurgaon", locality="Sector 56", property_type="flat", bedrooms=2, bathrooms=1, rent=28000, area_sqft=900, furnishing="furnished", amenities=["metro"], description="A fictional home for testing the UI.")
+    another_home = SimpleNamespace(**{**vars(home), "id": "PROP-002", "title": "Another sample home"})
+
+    class Session:
+        def get(self, model, listing_id):
+            if model is Property:
+                return {home.id: home, another_home.id: another_home}.get(listing_id)
+            return None
+
+    class UnavailableEmbedder:
+        def embed(self, _text):
+            raise EmbeddingError("unavailable")
+
+    monkeypatch.setattr(embedding_service, "get_embedding_service", lambda: UnavailableEmbedder())
+    app.dependency_overrides[get_db] = lambda: Session()
+    response = TestClient(app).get("/properties/PROP-001")
+    assert response.status_code == 200
+    assert "Fictional sample home" in response.text
+    assert "Owner contact is unavailable" in response.text
+    comparison = TestClient(app).get("/compare", params=[("listing_id", home.id), ("listing_id", another_home.id)])
+    assert comparison.status_code == 200
+    assert "Another sample home" in comparison.text

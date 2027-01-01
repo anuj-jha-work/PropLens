@@ -219,6 +219,8 @@ def respond_inquiry(request: Request, inquiry_id: str, action: Literal["accept",
     listing = session.get(ListingSubmission, inquiry.listing_id) if inquiry else None
     if not inquiry or not listing or listing.owner_id != user.id:
         raise HTTPException(status_code=404, detail="Inquiry not found")
+    if inquiry.status != "pending":
+        raise HTTPException(status_code=409, detail="This inquiry has already been answered")
     inquiry.status = "accepted" if action == "accept" else "declined"
     session.commit()
     return RedirectResponse("/dashboard", status_code=303)
@@ -228,8 +230,9 @@ def respond_inquiry(request: Request, inquiry_id: str, action: Literal["accept",
 def report_listing(request: Request, listing_id: str, csrf: Annotated[str, Form()], reason: Annotated[str, Form(min_length=5, max_length=1000)], session: Annotated[Session, Depends(get_db)]):
     user = current_user(request, session)
     verify_csrf(request, csrf)
-    if not session.get(Property, listing_id):
-        raise HTTPException(status_code=404, detail="Property not found")
+    listing = session.get(ListingSubmission, listing_id)
+    if not listing or listing.status != "approved" or not session.get(Property, listing_id):
+        raise HTTPException(status_code=404, detail="Reportable owner listing not found")
     session.add(ListingReport(id=uid(), listing_id=listing_id, reporter_id=user.id, reason=reason.strip()))
     session.commit()
     return RedirectResponse("/dashboard", status_code=303)
