@@ -50,9 +50,32 @@ class GeminiStructuredClient:
                     failure = error
 
             if attempt == 0:
+                error_hint = None
+                error_code = None
+                error_status = None
+                if isinstance(failure, APIError):
+                    error_code = failure.code
+                    error_status = failure.status
+                    message = failure.message.casefold()
+                    if "api key" in message or "api_key" in message:
+                        error_hint = "api_key"
+                    elif "schema" in message:
+                        error_hint = "schema"
+                    elif "model" in message:
+                        error_hint = "model"
+                    elif "billing" in message or "free tier" in message:
+                        error_hint = "billing"
+                    elif "quota" in message or "rate limit" in message:
+                        error_hint = "quota"
                 logger.warning(
                     "llm_request_retry",
-                    extra={"attempt": 1, "error_type": type(failure).__name__},
+                    extra={
+                        "attempt": 1,
+                        "error_type": type(failure).__name__,
+                        "error_code": error_code,
+                        "error_status": error_status,
+                        "error_hint": error_hint,
+                    },
                 )
                 time.sleep(0.2)
         raise LLMError("Structured LLM request failed after one retry") from failure
