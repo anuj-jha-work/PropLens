@@ -21,7 +21,7 @@ class StructuredLogFormatter(logging.Formatter):
             "logger": record.name,
             "event": record.getMessage(),
         }
-        for field in ("attempt", "reason", "error_type"):
+        for field in ("attempt", "reason", "error_type", "error_code", "error_status", "error_hint"):
             if hasattr(record, field):
                 payload[field] = getattr(record, field)
         return json.dumps(payload)
