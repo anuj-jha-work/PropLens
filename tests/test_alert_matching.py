@@ -8,7 +8,7 @@ from pydantic import SecretStr
 from sqlalchemy.dialects import postgresql
 
 from app.models import AlertDailyUsage, AlertDelivery, SavedSearch, User
-from app.routes import alerts
+from app.routes import account, alerts
 from app.routes.alerts import matching_properties
 
 
@@ -108,3 +108,41 @@ def test_alert_worker_records_accepted_emails_before_reporting_later_failure(mon
     assert usage.count == 1
     assert len(session.deliveries) == 1
     assert isinstance(session.deliveries[0], AlertDelivery)
+
+
+def test_email_diagnostic_requires_admin_and_targets_only_that_admin(monkeypatch):
+    user = SimpleNamespace(email="admin@example.com")
+    request = SimpleNamespace(session={"user_id": "admin", "csrf": "valid-token"})
+    session = SimpleNamespace(get=lambda _model, _key: user)
+    monkeypatch.setattr(account, "settings", SimpleNamespace(admin_emails="nobody@example.com"))
+
+    with pytest.raises(HTTPException) as error:
+        alerts.send_test_email(request, "valid-token", session)
+    assert error.value.status_code == 403
+
+    monkeypatch.setattr(account, "settings", SimpleNamespace(admin_emails="admin@example.com"))
+    monkeypatch.setattr(alerts, "get_settings", lambda: SimpleNamespace(
+        brevo_api_key=SecretStr("api-key"), alert_from_email="sender@example.com",
+    ))
+    sent = []
+
+    class Client:
+        def __init__(self, **_kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def post(self, _url, **kwargs):
+            sent.append(kwargs["json"])
+            return httpx.Response(201, request=httpx.Request("POST", "https://api.brevo.com/v3/smtp/email"))
+
+    monkeypatch.setattr(alerts.httpx, "Client", Client)
+    response = alerts.send_test_email(request, "valid-token", session)
+
+    assert response.status_code == 303
+    assert sent[0]["sender"]["email"] == "sender@example.com"
+    assert sent[0]["to"] == [{"email": "admin@example.com"}]

@@ -4,7 +4,8 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 import httpx
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Form, Header, HTTPException, Request
+from fastapi.responses import RedirectResponse
 from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
@@ -18,10 +19,50 @@ from app.models import (
     SavedSearch,
     User,
 )
+from app.routes.account import current_user, is_admin, verify_csrf
 from app.schemas import QueryFilters
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+
+@router.post("/admin/email/test", include_in_schema=False)
+def send_test_email(
+    request: Request,
+    csrf: Annotated[str, Form()],
+    session: Annotated[Session, Depends(get_db)],
+):
+    user = current_user(request, session)
+    verify_csrf(request, csrf)
+    if not is_admin(user):
+        raise HTTPException(status_code=403, detail="Administrator access required")
+    settings = get_settings()
+    if not settings.brevo_api_key or not settings.alert_from_email:
+        raise HTTPException(status_code=503, detail="Email delivery is not configured")
+    try:
+        with httpx.Client(timeout=10.0) as client:
+            response = client.post(
+                "https://api.brevo.com/v3/smtp/email",
+                headers={
+                    "api-key": settings.brevo_api_key.get_secret_value(),
+                    "accept": "application/json",
+                },
+                json={
+                    "sender": {"name": "PropLens", "email": settings.alert_from_email},
+                    "to": [{"email": user.email}],
+                    "subject": "PropLens email delivery test",
+                    "textContent": (
+                        "This confirms PropLens can submit an email through its configured "
+                        "Brevo sender. No saved-search alert was sent."
+                    ),
+                },
+            )
+            response.raise_for_status()
+    except httpx.HTTPError:
+        logger.warning("admin_email_test_failed")
+        raise HTTPException(status_code=502, detail="Test email could not be submitted") from None
+    logger.info("admin_email_test_accepted")
+    return RedirectResponse("/dashboard?email_test=accepted#moderation", status_code=303)
 
 
 def matching_properties(session: Session, saved: SavedSearch) -> list[Property]:
