@@ -306,6 +306,8 @@ textarea { width: 100%; min-height: 118px; resize: vertical; }
 .market-home { margin: 32px 22px 60px; padding: 32px; }
 .market-home h2 { margin: 5px 0; font: 800 27px Manrope, sans-serif; letter-spacing: -.04em; }
 .live-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: end; gap: 14px; margin: 25px 0 42px; }
+.live-filters label { display: grid; gap: 9px; margin: 0; font-weight: 700; }
+.live-filters input, .live-filters select { width: 100%; height: 47px; margin: 0; }
 .live-filters .button { height: 47px; }
 .live-listing .listing-bottom { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 15px; }
 .live-listing .listing-bottom strong { font: 800 19px Manrope, sans-serif; }
