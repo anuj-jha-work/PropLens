@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://proplens:proplens@localhost:5432/proplens"
     gemini_api_key: SecretStr | None = None
     llm_provider: Literal["gemini", "fallback"] = "gemini"
-    gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_model: str = "gemini-2.5-flash-lite"
     llm_timeout_seconds: float = Field(default=8.0, gt=0, le=60)
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
     embedding_dimension: Literal[384] = 384

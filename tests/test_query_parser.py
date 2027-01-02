@@ -4,7 +4,11 @@ from types import SimpleNamespace
 import pytest
 
 from app.schemas import QueryFilters
-from app.services.llm_client import GeminiStructuredClient, LLMError
+from app.services.llm_client import (
+    GeminiStructuredClient,
+    LLMError,
+    _gemini_json_schema,
+)
 from app.services.query_parser import QueryParser
 
 
@@ -80,8 +84,17 @@ def test_invalid_llm_json_is_retried_once():
     assert result.city == "Gurgaon"
     assert len(calls) == 2
     assert calls[0]["config"].response_mime_type == "application/json"
-    assert calls[0]["config"].response_schema is QueryFilters
+    assert calls[0]["config"].response_json_schema == _gemini_json_schema(QueryFilters)
     assert calls[0]["model"] == "test-model"
+
+
+def test_gemini_schema_omits_unsupported_constraints_but_keeps_local_validation():
+    schema = _gemini_json_schema(QueryFilters)
+    assert "minLength" not in json.dumps(schema)
+    assert "maxLength" not in json.dumps(schema)
+    assert "default" not in json.dumps(schema)
+    with pytest.raises(ValueError):
+        QueryFilters.model_validate({"city": ""})
 
 
 def test_invalid_llm_output_after_retry_raises_llm_error():

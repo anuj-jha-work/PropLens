@@ -102,7 +102,7 @@ The first seed downloads the configured sentence-transformer model if it is not 
 | `DATABASE_URL` | SQLAlchemy PostgreSQL connection URL; Compose sets its internal `db` URL | `postgresql+psycopg://proplens:proplens@localhost:5432/proplens` |
 | `GEMINI_API_KEY` | Optional key for Gemini filter parsing and fact selection | unset |
 | `LLM_PROVIDER` | `gemini` or `fallback` | `gemini` |
-| `GEMINI_MODEL` | Gemini model name | `gemini-3.5-flash-lite` |
+| `GEMINI_MODEL` | Gemini model name | `gemini-2.5-flash-lite` |
 | `LLM_TIMEOUT_SECONDS` | Per-request Gemini timeout | `8` |
 | `EMBEDDING_MODEL` | Sentence Transformers model | `sentence-transformers/all-MiniLM-L6-v2` |
 | `EMBEDDING_DIMENSION` | pgvector dimension; currently fixed at 384 | `384` |

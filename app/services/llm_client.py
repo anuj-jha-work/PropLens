@@ -1,7 +1,7 @@
 import logging
 import time
 from functools import lru_cache
-from typing import TypeVar
+from typing import TypeVar, cast
 
 from google import genai
 from google.genai import types
@@ -13,6 +13,29 @@ from app.config import get_settings
 
 logger = logging.getLogger(__name__)
 ModelT = TypeVar("ModelT", bound=BaseModel)
+_UNSUPPORTED_SCHEMA_FIELDS = {"default", "minLength", "maxLength"}
+
+
+def _gemini_json_schema(model: type[BaseModel]) -> dict[str, object]:
+    """Send the JSON Schema subset Gemini accepts; validate strictly on return."""
+    original = model.model_json_schema()
+    definitions = original.get("$defs", {})
+
+    def clean(value: object) -> object:
+        if isinstance(value, list):
+            return [clean(item) for item in value]
+        if isinstance(value, dict):
+            reference = value.get("$ref")
+            if isinstance(reference, str) and reference.startswith("#/$defs/"):
+                return clean(definitions[reference.removeprefix("#/$defs/")])
+            return {
+                key: clean(item)
+                for key, item in value.items()
+                if key not in _UNSUPPORTED_SCHEMA_FIELDS and key != "$defs"
+            }
+        return value
+
+    return cast(dict[str, object], clean(original))
 
 
 class LLMError(RuntimeError):
@@ -36,7 +59,7 @@ class GeminiStructuredClient:
                     contents=prompt,
                     config=types.GenerateContentConfig(
                         response_mime_type="application/json",
-                        response_schema=schema,
+                        response_json_schema=_gemini_json_schema(schema),
                     ),
                 )
             except (APIError, HTTPError, TimeoutError, ConnectionError, ValueError) as error:
@@ -56,7 +79,7 @@ class GeminiStructuredClient:
                 if isinstance(failure, APIError):
                     error_code = failure.code
                     error_status = failure.status
-                    message = failure.message.casefold()
+                    message = (failure.message or "").casefold()
                     if "api key" in message or "api_key" in message:
                         error_hint = "api_key"
                     elif "schema" in message:
