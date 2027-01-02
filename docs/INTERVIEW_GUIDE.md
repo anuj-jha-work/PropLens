@@ -31,7 +31,7 @@ The language model may parse filters or select which **existing** listing facts 
 
 ### Why Gemini is optional
 
-The local parser makes the application usable without an API key or usage billing. It recognizes a limited vocabulary; it is not a general language model. The Gemini provider can be enabled with environment variables and is bounded by a timeout and one retry. Avoid claiming the live deployment uses Gemini until the key is configured and tested there.
+The local parser makes the application usable without an API key or usage billing. It recognizes a limited vocabulary; it is not a general language model. The Gemini provider is bounded by a timeout and one retry. The Render deployment's Gemini filter parsing was verified through a live request and `query_parse_gemini_success` log; its output still passes local validation. Recommendation fact selection also ran without a provider error after switching the nested response to JSON mode with local validation.
 
 ## Marketplace and security design
 

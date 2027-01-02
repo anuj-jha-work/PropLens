@@ -207,7 +207,7 @@ Browser form or POST /api/v1/search
 
 ### Query parsing and provider boundary
 
-`QueryParser` uses the configured Gemini provider when an API key is set. The SDK requests `application/json` with the Pydantic `QueryFilters` schema, and the returned JSON is independently validated with Pydantic. A provider/response failure is retried once; a still-invalid or failed response falls back to the bounded deterministic parser. Without a key, the deterministic parser is used directly. Both routes produce the same validated filter type.
+`QueryParser` uses the configured Gemini provider when an API key is set. The SDK requests `application/json` with a Gemini-compatible subset of the `QueryFilters` schema, and the returned JSON is independently validated against the full Pydantic model. Recommendation fact selection uses JSON mode because Gemini rejected its nested response schema; its output is still validated and checked against retrieved listing IDs and facts. A provider/response failure is retried once; a still-invalid or failed response falls back to bounded deterministic logic. Without a key, the deterministic parser is used directly. Both routes produce the same validated filter type.
 
 `GeminiStructuredClient` isolates the official Google GenAI SDK, timeout, structured-output configuration, and retry. Gemini is optional; the local parser and template-based reasons allow a no-key development path. The deterministic parser supports a finite vocabulary of cities, localities, amenities, and common rent/area phrasing; it is not a general natural-language parser.
 
