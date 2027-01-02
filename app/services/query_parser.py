@@ -54,7 +54,7 @@ class QueryParser:
             try:
                 llm = get_llm_client()
                 if llm is not None:
-                    return llm.generate(
+                    filters = llm.generate(
                         QueryFilters,
                         "Extract property-search filters from this user request. "
                         "Use null for unspecified scalar filters and [] for amenities. "
@@ -62,6 +62,8 @@ class QueryParser:
                         "Return only the schema requested.\n"
                         f"Request: {query}",
                     )
+                    logger.info("query_parse_gemini_success")
+                    return filters
             except (LLMError, ValidationError):
                 logger.warning(
                     "query_parse_fallback",

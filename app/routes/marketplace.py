@@ -99,7 +99,7 @@ def dashboard_context(request: Request, session: Session, user: User) -> dict:
     reports = session.scalars(select(ListingReport).where(ListingReport.resolved.is_(False)).order_by(ListingReport.created_at.desc())).all() if is_admin(user) else []
     saved_searches = session.scalars(select(SavedSearch).where(SavedSearch.user_id == user.id).order_by(SavedSearch.created_at.desc())).all()
     stats = {"properties": session.scalar(select(func.count()).select_from(Property)), "pending": len(pending), "reports": len(reports)} if is_admin(user) else {}
-    return {"user": user, "first_name": user.name.split()[0] if user.name.strip() else "there", "admin": is_admin(user), "csrf": csrf_token(request), "submissions": submissions, "inquiries": inquiries, "sent": sent, "pending": pending, "reports": reports, "stats": stats, "saved_searches": saved_searches, "alerts_available": get_settings().email_alerts_ready, "rentcast_enabled": bool(get_settings().rentcast_api_key)}
+    return {"user": user, "first_name": user.name.split()[0] if user.name.strip() else "there", "admin": is_admin(user), "csrf": csrf_token(request), "submissions": submissions, "inquiries": inquiries, "sent": sent, "pending": pending, "reports": reports, "stats": stats, "saved_searches": saved_searches, "alerts_available": get_settings().email_alerts_ready}
 
 
 @router.post("/saved-searches")

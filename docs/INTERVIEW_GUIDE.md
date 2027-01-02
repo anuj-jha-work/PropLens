@@ -4,7 +4,7 @@
 
 PropLens is a rental discovery app that accepts a natural-language request, converts it into validated filters, applies those filters in PostgreSQL, then ranks eligible homes using pgvector cosine similarity. Results include a reason assembled from retrieved listing facts and a source listing ID. The public site uses fictional sample inventory. Google sign-in, owner submissions, moderation, inquiries and saved searches are implemented; the hosted OAuth app is in Testing mode and has been manually checked with the owner's account. Email alerts are gated until a provider and scheduler are verified.
 
-**Do not describe it as a live property marketplace.** The sample inventory is synthetic, the optional RentCast preview is US-only and is not imported, and production integrations need credentials and operational setup.
+**Do not describe it as a live property marketplace.** The sample inventory is synthetic. The optional API.SH India rental snapshot links to external 99acres listings but is not imported into search, and it does not support PropLens inquiries.
 
 ## Architecture: explain the request path
 
@@ -40,7 +40,7 @@ The local parser makes the application usable without an API key or usage billin
 - New and edited listings start as `pending`. The admin accepts or rejects. Inquiries are tied to approved owner listings; only the owner can accept or decline a pending inquiry.
 - Listing image URLs must use HTTPS. The app does not host uploads. The locality map and nearby links are OpenStreetMap searches, not verified distances to a property.
 - Security headers disable framing and MIME sniffing; HTML is marked `no-store`. These are baseline controls, not a complete abuse-defense system.
-- Saved-search email delivery is opt-in, token-protected and capped. It requires Resend plus an external scheduler. Do not call it a running alert service until those credentials and a scheduler are configured.
+- Saved-search email delivery is opt-in, token-protected and capped. It uses Brevo's REST API and a scheduled GitHub Actions call. Only new, approved owner listings qualify. Do not call it a running alert service until sender verification, a real send and the scheduler are checked.
 
 ## Data model: be able to draw it
 
@@ -66,7 +66,7 @@ User 1 ─── * ListingSubmission 1 ─── 0..1 Property
 
 **Q: How are owner edits kept from bypassing review?** The edit route deletes the published `Property` row and sets the submission back to `pending` in one database transaction. An admin approval embeds the edited description and republishes it.
 
-**Q: What have you tested?** Unit and API tests cover parsing, search behavior, error mapping, auth checks, CSRF, marketplace flow, provider separation and evaluation logic. Static checks run with Ruff and mypy. Hosted Google login and the admin dashboard were manually verified with a test account. Public search/detail/compare paths should be checked after each deployment. Email delivery and external API access are not claimed as live-tested.
+**Q: What have you tested?** Unit and API tests cover parsing, search behavior, error mapping, auth checks, CSRF, marketplace flow, provider separation and evaluation logic. Static checks run with Ruff and mypy. Hosted Google login and the admin dashboard were manually verified with a test account. Public search/detail/compare paths should be checked after each deployment. Claim Brevo delivery and API.SH data access only after separate live checks.
 
 ## Reproduce and demonstrate
 

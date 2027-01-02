@@ -10,7 +10,14 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db
-from app.models import AlertDailyUsage, AlertDelivery, Property, SavedSearch, User
+from app.models import (
+    AlertDailyUsage,
+    AlertDelivery,
+    ListingSubmission,
+    Property,
+    SavedSearch,
+    User,
+)
 from app.schemas import QueryFilters
 
 router = APIRouter()
@@ -20,7 +27,8 @@ logger = logging.getLogger(__name__)
 def matching_properties(session: Session, saved: SavedSearch) -> list[Property]:
     filters = QueryFilters.model_validate(saved.filters)
     already_sent = exists().where(AlertDelivery.search_id == saved.id, AlertDelivery.property_id == Property.id)
-    statement = select(Property).where(Property.created_at > saved.created_at, ~already_sent)
+    statement = (select(Property).join(ListingSubmission, ListingSubmission.id == Property.id)
+                 .where(ListingSubmission.status == "approved", Property.created_at > saved.created_at, ~already_sent))
     if filters.city:
         statement = statement.where(func.lower(Property.city) == filters.city.lower())
     if filters.locality:
@@ -47,7 +55,7 @@ def run_alerts(session: Annotated[Session, Depends(get_db)], authorization: Anno
     supplied = authorization.removeprefix("Bearer ") if authorization and authorization.startswith("Bearer ") else ""
     if not expected or not supplied or not secrets.compare_digest(expected, supplied):
         raise HTTPException(status_code=403, detail="Invalid worker authorization")
-    if not settings.resend_api_key or not settings.alert_from_email or not settings.public_base_url.startswith("https://"):
+    if not settings.brevo_api_key or not settings.alert_from_email or not settings.public_base_url.startswith("https://"):
         raise HTTPException(status_code=503, detail="Email alerts are not configured")
     # Serialize alert runs across processes so the per-day cap cannot race.
     if not session.scalar(select(func.pg_try_advisory_xact_lock(1_806_121_159))):
@@ -73,9 +81,9 @@ def run_alerts(session: Annotated[Session, Depends(get_db)], authorization: Anno
                     break
                 try:
                     response = client.post(
-                        "https://api.resend.com/emails",
-                        headers={"Authorization": f"Bearer {settings.resend_api_key.get_secret_value()}", "Idempotency-Key": f"proplens/{saved.id}/{home.id}"},
-                        json={"from": settings.alert_from_email, "to": [user.email], "subject": "A new home matches your PropLens search", "text": f"A new listing matches your saved filters: {home.title}\n\n{settings.public_base_url.rstrip('/')}/properties/{home.id}\n\nManage or delete your saved search in your dashboard."},
+                        "https://api.brevo.com/v3/smtp/email",
+                        headers={"api-key": settings.brevo_api_key.get_secret_value(), "accept": "application/json"},
+                        json={"sender": {"name": "PropLens", "email": settings.alert_from_email}, "to": [{"email": user.email}], "subject": "A new home matches your PropLens search", "textContent": f"A new approved owner listing matches your saved filters: {home.title}\n\n{settings.public_base_url.rstrip('/')}/properties/{home.id}\n\nManage or remove this saved search in your dashboard: {settings.public_base_url.rstrip('/')}/dashboard"},
                     )
                     response.raise_for_status()
                 except httpx.HTTPError:

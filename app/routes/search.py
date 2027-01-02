@@ -103,7 +103,7 @@ def search_page(request: Request, session: Annotated[Session, Depends(get_db)]) 
     return templates.TemplateResponse(
         request=request,
         name="search.html",
-        context={"query": "", "results": [], "filters": None, "error": None, "featured": featured, "login_enabled": login_enabled(), "signed_in": bool(request.session.get("user_id")), "alerts_available": get_settings().email_alerts_ready},
+        context={"query": "", "results": [], "filters": None, "error": None, "featured": featured, "login_enabled": login_enabled(), "signed_in": bool(request.session.get("user_id")), "alerts_available": get_settings().email_alerts_ready, "live_available": bool(get_settings().apish_api_key)},
     )
 
 
@@ -176,6 +176,7 @@ def search_form(
                 "csrf": csrf_token(request),
                 "login_enabled": login_enabled(),
                 "alerts_available": get_settings().email_alerts_ready,
+                "live_available": bool(get_settings().apish_api_key),
                 "image_urls": _owner_image_urls(session, [item.listing_id for item in response.results]),
             },
         )

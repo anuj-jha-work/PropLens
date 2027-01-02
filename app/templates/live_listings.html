@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}India rental snapshot | PropLens{% endblock %}
+{% block content %}
+<a class="back-link" href="/">← Back to PropLens</a>
+<header class="page-heading"><p class="eyebrow">Beyond our own homes</p><h1>A window into the live market.</h1><p>A small snapshot of rental listings in {{ city }}. Prices and availability may change; open the original source before making a decision.</p></header>
+<form class="panel live-filters" action="/live-listings" method="get">
+  <label>City<select name="city">{% for option in cities %}<option value="{{ option }}" {% if option == city %}selected{% endif %}>{{ option }}</option>{% endfor %}</select></label>
+  <label>Bedrooms<select name="bedrooms"><option value="">Any BHK</option>{% for number in range(1, 6) %}<option value="{{ number }}" {% if bedrooms == number %}selected{% endif %}>{{ number }} BHK</option>{% endfor %}</select></label>
+  <label>Max monthly rent ₹<input type="number" name="max_rent" min="1" value="{{ max_rent or '' }}" placeholder="Any budget"></label>
+  <button class="button button-primary">Refine snapshot ↗</button>
+</form>
+<div class="section-heading"><div><p class="eyebrow">Source: 99acres via API.SH</p><h2>{{ homes | length }} homes in this snapshot</h2><p>Filters apply to {{ snapshot_count }} factual cards returned for this city today. This is a preview, not the full market.</p></div></div>
+<div class="list-stack">{% for home in homes %}<article class="listing live-listing"><div class="listing-topline"><span class="status-pill">External listing</span><span class="listing-id">{{ city }}</span></div><h3>{{ home.bedrooms ~ ' BHK' if home.bedrooms else 'Rental home' }} · {{ home.property_type }}</h3><p>{{ home.locality }}{% if home.city %}, {{ home.city }}{% endif %}</p><p>{{ home.area_sqft ~ ' sq ft' if home.area_sqft else 'Area unavailable' }}{% if home.furnishing %} · {{ home.furnishing | replace('_', ' ') | title }}{% endif %}</p><div class="listing-bottom"><strong>₹{{ "{:,}".format(home.price) }} <small>/ month</small></strong><a class="text-link" href="{{ home.url }}" target="_blank" rel="noopener noreferrer">Check original listing ↗</a></div></article>{% else %}<div class="panel empty-panel"><h3>No homes in this snapshot match.</h3><p>Try another city or a wider budget. PropLens also has owner listings and fictional examples in its main search.</p><a class="text-link" href="/">Explore PropLens homes ↗</a></div>{% endfor %}</div>
+<p class="muted">PropLens displays factual fields and links to the source. External homes cannot receive inquiries or viewing requests here.</p>
+{% endblock %}

@@ -87,15 +87,18 @@ def test_inquiry_is_private_to_listing_owner():
         assert db.get(Inquiry, inquiry_id).status == "accepted"
 
 
-def test_external_provider_is_admin_only_and_not_called_without_key(monkeypatch):
+def test_external_provider_requires_key_and_rejects_unsupported_city(monkeypatch):
+    from types import SimpleNamespace
+
     from app.routes import providers
 
     client, _ = workflow_client()
     called = []
     monkeypatch.setattr(providers.httpx, "get", lambda *args, **kwargs: called.append(True))
-    client.get("/test-login/renter")
-    response = client.post("/admin/providers/rentcast", data={"csrf": "valid-token", "city": "Austin", "state": "TX"})
-    assert response.status_code == 403
+    monkeypatch.setattr(providers, "get_settings", lambda: SimpleNamespace(apish_api_key=None))
+    providers.city_snapshot.cache_clear()
+    assert client.get("/live-listings?city=Austin").status_code == 422
+    assert client.get("/live-listings?city=Gurgaon").status_code == 503
     assert called == []
 
 
@@ -144,22 +147,35 @@ def test_inquiry_dashboard_shows_home_and_owner_without_broken_links():
     assert "A sunny home" in renter_page.text
 
 
-def test_external_provider_preview_keeps_us_prices_separate(monkeypatch):
+def test_india_provider_preview_only_displays_safe_facts(monkeypatch):
     from types import SimpleNamespace
 
     from pydantic import SecretStr
 
-    from app.routes import account, providers
+    from app.routes import providers
 
     client, _ = workflow_client()
-    monkeypatch.setattr(account.settings, "admin_emails", "owner@example.com")
-    monkeypatch.setattr(providers, "get_settings", lambda: SimpleNamespace(rentcast_api_key=SecretStr("test-key")))
-    response_data = [{"formattedAddress": "1 Test St, Austin, TX", "price": 1200, "bedrooms": 2}]
+    monkeypatch.setattr(providers, "get_settings", lambda: SimpleNamespace(apish_api_key=SecretStr("test-key")))
+    providers.city_snapshot.cache_clear()
+    response_data = {"results": [
+        {"purpose": "rent", "url": "https://www.99acres.com/listing-one", "price": 28000, "bedrooms": 2, "carpet_sqft": 900, "city": "Gurgaon", "locality": "Sector 56", "type": "Apartment", "description": "secret description", "images": ["https://example.com/private.jpg"]},
+        {"purpose": "sale", "url": "https://www.99acres.com/sale", "price": 1000000},
+        {"purpose": "rent", "url": "https://evil.example/listing", "price": 10000},
+    ]}
     result = SimpleNamespace(raise_for_status=lambda: None, json=lambda: response_data)
-    monkeypatch.setattr(providers.httpx, "get", lambda *args, **kwargs: result)
-    client.get("/test-login/owner")
-    response = client.post("/admin/providers/rentcast", data={"csrf": "valid-token", "city": "Austin", "state": "TX"})
+    calls = []
+    monkeypatch.setattr(providers.httpx, "get", lambda *args, **kwargs: (calls.append((args, kwargs)), result)[1])
+    response = client.get("/live-listings?city=Gurgaon&bedrooms=2&max_rent=30000")
     assert response.status_code == 200
-    assert "$1200" in response.text
-    assert "not imported" in response.text
+    assert "₹28,000" in response.text
+    assert "https://www.99acres.com/listing-one" in response.text
+    assert "secret description" not in response.text
+    assert "private.jpg" not in response.text
+    assert "evil.example" not in response.text
     assert "test-key" not in response.text
+    assert len(calls) == 1
+    assert calls[0][1]["params"]["purpose"] == "rent"
+    assert client.get("/live-listings?city=Gurgaon").status_code == 200
+    assert len(calls) == 1
+    assert "₹28,000" not in client.get("/live-listings?city=Gurgaon&max_rent=10000").text
+    providers.city_snapshot.cache_clear()

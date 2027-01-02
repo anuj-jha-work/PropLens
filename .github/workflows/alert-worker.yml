@@ -1,0 +1,30 @@
+name: Saved search alerts
+
+on:
+  schedule:
+    - cron: '20 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  send-alerts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ALERTS_WORKER_TOKEN: ${{ secrets.ALERTS_WORKER_TOKEN }}
+    steps:
+      - name: Check worker token
+        if: env.ALERTS_WORKER_TOKEN == ''
+        run: |
+          echo 'ALERTS_WORKER_TOKEN is not configured; alerts remain disabled.'
+          exit 1
+      - name: Send approved owner listing matches
+        if: env.ALERTS_WORKER_TOKEN != ''
+        run: |
+          curl --fail-with-body --show-error --silent \
+            --max-time 240 --retry 2 --retry-delay 10 \
+            -X POST 'https://proplens-xo1w.onrender.com/internal/alerts/run' \
+            -H "Authorization: Bearer $ALERTS_WORKER_TOKEN" \
+            -H 'Accept: application/json'

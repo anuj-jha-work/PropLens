@@ -16,7 +16,7 @@ All records in `data/properties.json` are **synthetic**. No real listings are sc
 2. Change the budget, city, BHK or amenities. Share the resulting `/explore` URL.
 3. Open a property and compare two or three results. All seeded homes are marked as fictional samples.
 
-The live demo has Google sign-in configured and its owner/admin flow has been checked end to end with the project owner's account. The Google app is still in Testing mode. It requests only `openid email profile`; [Google's current guidance](https://developers.google.com/identity/protocols/oauth2/production-readiness/overview) says basic identity scopes can be authorized by other Google users without being on the test-user list, but that path has not been independently tested here. Email delivery, Gemini and the optional US property-data preview remain unconfigured on the free deployment.
+The live demo has Google sign-in configured and its owner/admin flow has been checked end to end with the project owner's account. The Google app is still in Testing mode. It requests only `openid email profile`; [Google's current guidance](https://developers.google.com/identity/protocols/oauth2/production-readiness/overview) says basic identity scopes can be authorized by other Google users without being on the test-user list, but that path has not been independently tested here. Check the deployment notes below for the current status of optional integrations.
 
 ## Features
 
@@ -27,6 +27,7 @@ The live demo has Google sign-in configured and its owner/admin flow has been ch
 - **Retrieval evaluation:** measures filter accuracy, recall@5, MRR@5, missing relevant listings, and backend latency on labeled queries.
 - **Marketplace:** editable filters, comparison, owner submissions, admin review, reports, inquiries, viewing requests and saved searches. Google sign-in is required for account actions.
 - **Shareable discovery:** curated sample homes on the landing page, compact search results, owner photo previews, detail and comparison pages, a personalized dashboard and a clear data notice; `GET /explore` keeps search parameters in the URL. Fictional listings are labeled in the UI.
+- **India market snapshot:** optional API.SH factual preview of 99acres rental results, linked to their original source and kept separate from PropLens search and inquiries.
 - **Honest feature gating:** email-alert controls appear only after delivery, a scheduled worker and an explicit availability flag have been configured.
 
 ## Tech stack
@@ -48,6 +49,7 @@ The live demo has Google sign-in configured and its owner/admin flow has been ch
 | `tests/` | Unit, route, permission and validation tests |
 | `scripts/smoke.py` | Read-only live deployment checks |
 | `.github/workflows/ci.yml` | Tests, static checks and production image build on push |
+| `.github/workflows/alert-worker.yml` | Daily alert worker invocation when its repository secret is configured |
 | `docs/` | Interview walkthrough and quality review |
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the local development workflow and [docs/QUALITY.md](docs/QUALITY.md) for the validation and security checklist.
@@ -100,7 +102,7 @@ The first seed downloads the configured sentence-transformer model if it is not 
 | `DATABASE_URL` | SQLAlchemy PostgreSQL connection URL; Compose sets its internal `db` URL | `postgresql+psycopg://proplens:proplens@localhost:5432/proplens` |
 | `GEMINI_API_KEY` | Optional key for Gemini filter parsing and fact selection | unset |
 | `LLM_PROVIDER` | `gemini` or `fallback` | `gemini` |
-| `GEMINI_MODEL` | Gemini model name | `gemini-2.0-flash` |
+| `GEMINI_MODEL` | Gemini model name | `gemini-3.5-flash-lite` |
 | `LLM_TIMEOUT_SECONDS` | Per-request Gemini timeout | `8` |
 | `EMBEDDING_MODEL` | Sentence Transformers model | `sentence-transformers/all-MiniLM-L6-v2` |
 | `EMBEDDING_DIMENSION` | pgvector dimension; currently fixed at 384 | `384` |
@@ -109,8 +111,8 @@ The first seed downloads the configured sentence-transformer model if it is not 
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google OAuth web-client credentials | unset |
 | `PUBLIC_BASE_URL` | Public origin, used for OAuth callback and alert links | unset |
 | `ADMIN_EMAILS` | Comma-separated, verified Google emails allowed to moderate | unset |
-| `RENTCAST_API_KEY` | Optional US rental listing preview; provider quotas and overages apply | unset |
-| `RESEND_API_KEY`, `ALERT_FROM_EMAIL` | Optional email provider API key and verified sender | unset |
+| `APISH_API_KEY` | Optional API.SH key for the India rental snapshot; restrict to `/99acres/v1/search` and cap monthly credits | unset |
+| `BREVO_API_KEY`, `ALERT_FROM_EMAIL` | Brevo transactional email API key and verified sender | unset |
 | `ALERTS_WORKER_TOKEN` | Secret bearer token for the scheduled alert endpoint | unset |
 | `ALERTS_PUBLIC_ENABLED` | Offer email-alert opt-in only after delivery and a scheduler are verified | `false` |
 
@@ -120,9 +122,9 @@ The table shows application defaults. Docker Compose overrides `DATABASE_URL` an
 
 Create a Google OAuth web client and register the exact callback `PUBLIC_BASE_URL/auth/google/callback`. Set the client ID, client secret, `SESSION_SECRET`, public origin, and the administrator's verified Google email in the environment. Without those values sign-in remains disabled and public search continues to work. Set a different random session secret per deployment; changing it signs users out. Owner-submitted listings are pending until an administrator approves them. Editing an approved owner listing hides it until it is approved again. Images are supplied as public HTTPS URLs; this app does not provide image upload storage.
 
-Users can opt in to alerts when saving a search **only after** the delivery path is ready. Configure a Resend API key, a verified sender address, and a long random `ALERTS_WORKER_TOKEN`. A separate scheduler must periodically call `POST /internal/alerts/run` with `Authorization: Bearer <token>`; the free web service does not itself guarantee scheduled execution. After verifying a real send and scheduled invocation, set `ALERTS_PUBLIC_ENABLED=true`. Keep the token out of the repository and logs. The worker matches saved structured filters against newer listings and records successful sends. Check provider quotas and billing before enabling it. Removing a saved search stops its future alerts.
+Users can opt in to alerts when saving a search **only after** the delivery path is ready. Configure a Brevo REST API key, a verified sender address, and a long random `ALERTS_WORKER_TOKEN`. Set the same worker token as the GitHub Actions secret `ALERTS_WORKER_TOKEN`; `.github/workflows/alert-worker.yml` calls `POST /internal/alerts/run` daily. The free web service can sleep, so the call may take time to wake it. After verifying a real send and scheduled invocation, set `ALERTS_PUBLIC_ENABLED=true`. Keep credentials out of the repository and logs. The worker matches saved structured filters against newer **approved owner listings** only, caps delivery at 10 per run and 80 per day, and records successful sends. Removing a saved search stops its future alerts. Brevo's free plan limits sends to 300/day; a Gmail sender without a domain may have reduced deliverability or a rewritten From address. Brevo keys also expire after 90 days without use.
 
-The optional RentCast preview makes an administrator-initiated API request and shows US listings in USD, separately from the India inventory. RentCast's free developer quota can incur overage charges; no provider key is bundled. External listings are not imported into the search database. OpenStreetMap links search the locality and do not imply an exact property location or verified nearby facilities.
+The optional `/live-listings` page shows a small India rental snapshot from API.SH's **unofficial** 99acres data API. A server-side key with a monthly credit cap is required. The app requests only page one for a chosen city and caches that result in memory for the UTC day; a restart can cause another upstream request. It displays factual price, BHK, area, locality, furnishing and type with a source link. It does not copy descriptions, images or contacts, and it does not import external listings into PropLens search or accept inquiries for them. The source may be stale or unavailable. OpenStreetMap links elsewhere search the locality and do not imply an exact property location or verified nearby facilities.
 
 ## API
 
@@ -245,7 +247,7 @@ Run read-only smoke checks against a deployed instance:
 python scripts/smoke.py --base-url https://proplens-xo1w.onrender.com
 ```
 
-GitHub Actions runs tests, Ruff, mypy and JavaScript syntax checks on pushes and pull requests. Main-branch pushes also build the Docker image. The unit suite uses mocks and SQLite for isolated workflows; it does not substitute for a PostgreSQL integration test or real Google/Resend credentials.
+GitHub Actions runs tests, Ruff, mypy and JavaScript syntax checks on pushes and pull requests. Main-branch pushes also build the Docker image. The unit suite uses mocks and SQLite for isolated workflows; it does not substitute for a PostgreSQL integration test or real Google/Brevo/API.SH credentials.
 
 Evaluation uses the five labeled natural-language cases in `app/evaluation/dataset.json` and the seeded PostgreSQL database. It reports measured field-level filter extraction accuracy, recall@5, MRR@5, unretrieved relevant listing IDs by query, and median backend pipeline latency. It does not print preset scores. Configure the same LLM provider/model for comparisons. The first measured request includes embedding-model loading when the model is not already cached; latency also includes configured LLM calls.
 
@@ -255,7 +257,7 @@ Evaluation uses the five labeled natural-language cases in `app/evaluation/datas
 - Search/evaluation require a reachable PostgreSQL + pgvector database and downloaded embedding model. Gemini is optional.
 - Synthetic inventory is small; exact vector ranking is chosen for clarity and predictable filtered search, not large-scale throughput.
 - Recommendation text uses controlled templates after the model selects relevant facts. This prioritizes factual grounding over stylistic variety; the model does not write the final prose.
-- The hosted Google OAuth app is in Testing mode and has been tested with the owner's account. Google allows basic identity scopes for other users in this mode, but they may see a testing notice and that path has not been separately verified. The RentCast preview is US-only and does not import listings. Email alerts need provider credentials and an external scheduler, and are hidden until explicitly enabled.
+- The hosted Google OAuth app is in Testing mode and has been tested with the owner's account. Google allows basic identity scopes for other users in this mode, but they may see a testing notice and that path has not been separately verified. The India market preview is an external factual snapshot, not PropLens inventory. Email alerts remain hidden until provider credentials, sender verification and the scheduler are verified.
 - The free Render PostgreSQL database expires after 30 days; the web service can sleep after inactivity. For durable deployment, move the database to a persistent PostgreSQL provider and arrange backups. The current startup creates missing tables and seeds synthetic records, but does not provide versioned schema migrations for changing existing tables.
 - Further hardening for real users includes shared rate limiting, abuse controls, monitoring, privacy/legal review, verified locations and listing claims, image storage, and tested OAuth/email integrations. See the interview guide for a candid architecture discussion.
 
