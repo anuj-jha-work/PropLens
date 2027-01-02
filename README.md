@@ -247,7 +247,7 @@ Run read-only smoke checks against a deployed instance:
 python scripts/smoke.py --base-url https://proplens-xo1w.onrender.com
 ```
 
-GitHub Actions runs tests, Ruff, mypy and JavaScript syntax checks on pushes and pull requests. Main-branch pushes also build the Docker image. The unit suite uses mocks and SQLite for isolated workflows; it does not substitute for a PostgreSQL integration test or real Google/Brevo/API.SH credentials.
+GitHub Actions runs tests, Ruff, mypy, a tracked-file credential pattern check, and JavaScript syntax checks on pushes and pull requests. Main-branch pushes also build the Docker image. Run `python scripts/check_secrets.py` before pushing. This check catches recognizable credential formats; it cannot prove that arbitrary secrets are absent. The unit suite uses mocks and SQLite for isolated workflows; it does not substitute for a PostgreSQL integration test or real Google/Brevo/API.SH credentials.
 
 Evaluation uses the five labeled natural-language cases in `app/evaluation/dataset.json` and the seeded PostgreSQL database. It reports measured field-level filter extraction accuracy, recall@5, MRR@5, unretrieved relevant listing IDs by query, and median backend pipeline latency. It does not print preset scores. Configure the same LLM provider/model for comparisons. The first measured request includes embedding-model loading when the model is not already cached; latency also includes configured LLM calls.
 
