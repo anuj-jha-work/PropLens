@@ -88,7 +88,10 @@ def run_alerts(session: Annotated[Session, Depends(get_db)], authorization: Anno
                     response.raise_for_status()
                 except httpx.HTTPError:
                     logger.warning("alert_delivery_failed")
-                    session.rollback()
+                    # Preserve receipts for emails Brevo accepted earlier in this run.
+                    # A retry then skips those pairs instead of sending them twice.
+                    usage.count += sent
+                    session.commit()
                     raise HTTPException(status_code=502, detail="Email delivery failed; retry later") from None
                 session.add(AlertDelivery(search_id=saved.id, property_id=home.id))
                 sent += 1
