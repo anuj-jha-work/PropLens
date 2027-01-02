@@ -50,7 +50,7 @@ class GeminiStructuredClient:
             http_options=types.HttpOptions(timeout=int(timeout_seconds * 1000)),
         )
 
-    def generate(self, schema: type[ModelT], prompt: str) -> ModelT:
+    def generate(self, schema: type[ModelT], prompt: str, *, use_schema: bool = True) -> ModelT:
         failure: Exception | None = None
         for attempt in range(2):
             try:
@@ -59,7 +59,7 @@ class GeminiStructuredClient:
                     contents=prompt,
                     config=types.GenerateContentConfig(
                         response_mime_type="application/json",
-                        response_json_schema=_gemini_json_schema(schema),
+                        response_json_schema=_gemini_json_schema(schema) if use_schema else None,
                     ),
                 )
             except (APIError, HTTPError, TimeoutError, ConnectionError, ValueError) as error:

@@ -75,11 +75,12 @@ class RecommendationService:
             prompt = (
                 "For each retrieved listing, select up to five fact keys that best explain "
                 "its match to the search. Use only keys with non-empty values in that listing. "
-                "Do not write prose or add facts. Return the required JSON schema.\n"
+                "Do not write prose or add facts. Return a JSON object with a selections "
+                "array. Each item needs a listing_id and a facts array.\n"
                 f"Filters: {filters.model_dump_json()}\n"
                 f"Retrieved listings: {json.dumps(listings)}"
             )
-            response = llm.generate(RecommendationSelections, prompt)
+            response = llm.generate(RecommendationSelections, prompt, use_schema=False)
             result: dict[str, list[str]] = {}
             for selection in response.selections:
                 if selection.listing_id not in allowed or selection.listing_id in result:

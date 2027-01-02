@@ -134,7 +134,7 @@ def test_unfiltered_semantic_search_does_not_claim_structured_matches(monkeypatc
 
 def test_recommendation_rejects_unknown_listing_and_uses_grounded_fallback(monkeypatch):
     class FakeClient:
-        def generate(self, _schema, _prompt):
+        def generate(self, _schema, _prompt, *, use_schema=True):
             return RecommendationSelections(
                 selections=[
                     RecommendationFactSelection(
@@ -161,7 +161,7 @@ def test_recommendation_rejects_unknown_listing_and_uses_grounded_fallback(monke
 
 def test_recommendation_ignores_facts_that_do_not_match_requested_filters(monkeypatch):
     class FakeClient:
-        def generate(self, _schema, _prompt):
+        def generate(self, _schema, _prompt, *, use_schema=True):
             return RecommendationSelections(
                 selections=[
                     RecommendationFactSelection(

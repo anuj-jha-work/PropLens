@@ -97,6 +97,19 @@ def test_gemini_schema_omits_unsupported_constraints_but_keeps_local_validation(
         QueryFilters.model_validate({"city": ""})
 
 
+def test_gemini_json_mode_keeps_local_validation_without_provider_schema():
+    client = GeminiStructuredClient("not-used", "test-model", 1)
+    calls = []
+
+    def generate_content(**kwargs):
+        calls.append(kwargs)
+        return SimpleNamespace(text=json.dumps({"city": "Gurgaon"}))
+
+    client.client = SimpleNamespace(models=SimpleNamespace(generate_content=generate_content))
+    assert client.generate(QueryFilters, "test", use_schema=False).city == "Gurgaon"
+    assert calls[0]["config"].response_json_schema is None
+
+
 def test_invalid_llm_output_after_retry_raises_llm_error():
     client = GeminiStructuredClient("not-used", "test-model", 1)
     client.client = SimpleNamespace(
